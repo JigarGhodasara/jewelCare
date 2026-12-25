@@ -1,0 +1,2 @@
+/* No fading while the colours change, see look.ts */
+.still, .still *, .still *::before, .still *::after { transition: none !important; }
