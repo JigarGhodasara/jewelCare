@@ -1,0 +1,69 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { hasModule, type Call, type Me, type Reason } from '../api.ts';
+import { longDay, today, when } from '../time.ts';
+import { Avatar, Btn, Icon, Waiting, useLoad } from '../ui.tsx';
+import { DayPick, Sort, Status, useLive, where, WorkBtn } from '../work.tsx';
+import { t, type Key } from '../words.ts';
+import { CallDrawer, Calls } from './Customers.tsx';
+import type { Place } from './Entry.tsx';
+import { OrderDrawer } from './Orders.tsx';
+import { RepairDrawer } from './Repairs.tsx';
+import { TaskDrawer, TaskForm } from './Tasks.tsx';
+import './dashboard.css';
+
+/* The Owner's day on one screen. The server counts every number from saved visits and tasks. */
+export interface Count { all: number; bought: number; not: number; open: number; finished: number; rate: number | null }
+export interface Row extends Count { id: string; name: string; reason: Reason | null; followUpSales: number; tasks: number; onTime: number }
+interface Need { kind: 'task' | 'repair' | 'order'; id: string; title: string; who: string; state: 'late' | 'check' | 'not_done'; at: string; reason?: string | null }
+interface Board { day: string; hasCustomers: boolean; hasTasks: boolean; hasRepairs: boolean; hasOrders: boolean; count: Count; before: Count; followUpSales: number; hours: (Count & { hour: number })[]; reasons: { reason: Reason; n: number }[]; team: Row[]; attention: Need[] }
+const RESULTS = ['bought', 'not', 'open'] as const;
+export const Panel = ({ title, side, className = '', children }: { title: string; side?: ReactNode; className?: string; children: ReactNode }) => <section className={'panel ' + className}><header><h2>{title}</h2>{side}</header>{children}</section>;
+export const hourWord = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+
+function Hours({ rows }: { rows: Board['hours'] }) {
+  const [table, setTable] = useState(false), most = Math.max(...rows.map(r => r.all)), step = Math.max(1, Math.ceil(most / 3)), top = step * 3;
+  return <div className="hours"><div className="keys"><h3>{t('byHour')}</h3><span>{RESULTS.map(r => <small key={r}><i className={r} />{t(r)}</small>)}</span><button type="button" className="link" onClick={() => setTable(!table)}>{t(table ? 'showChart' : 'showTable')}</button></div>
+    {table ? <table className="plain"><thead><tr><th>{t('hour')}</th>{RESULTS.map(r => <th key={r}>{t(r)}</th>)}<th>{t('all')}</th></tr></thead><tbody>{rows.map(r => <tr key={r.hour}><td>{hourWord(r.hour)}</td><td>{r.bought}</td><td>{r.not}</td><td>{r.open}</td><td>{r.all}</td></tr>)}</tbody></table>
+      : <div className="plot"><div className="grid" aria-hidden="true">{[3, 2, 1, 0].map(n => <span key={n} style={{ bottom: `${n / 3 * 100}%` }}>{n * step}</span>)}</div>
+        {rows.map((r, i) => <div className="col" key={r.hour} tabIndex={0} role="img" aria-label={`${hourWord(r.hour)}: ${t(r.all === 1 ? 'oneCustomer' : 'manyCustomers', { n: r.all })}, ${RESULTS.map(k => `${r[k]} ${t(k)}`).join(', ')}`}><div className="stack">{(['open', 'not', 'bought'] as const).map(k => r[k] > 0 && <i key={k} className={k} style={{ height: `${r[k] / top * 100}%` }} />)}</div><small>{i % Math.ceil(rows.length / 11) === 0 && hourWord(r.hour)}</small>
+          <div className="tip" aria-hidden="true"><b>{t(r.all === 1 ? 'oneCustomer' : 'manyCustomers', { n: r.all })}</b>{RESULTS.map(k => <span key={k}><i className={k} /><b>{r[k]}</b>{t(k)}</span>)}</div></div>)}</div>}</div>;
+}
+
+/** Why customers did not buy, as bars. */
+export const Reasons = ({ list }: { list: { reason: Reason; n: number }[] }) => <div className="bars">{list.map(r => <div key={r.reason}><span>{t(`reason.${r.reason}`)}</span><i><u style={{ width: r.n / Math.max(...list.map(x => x.n)) * 100 + '%' }} /></i><b>{r.n}</b></div>)}</div>;
+
+type SortKey = 'name' | 'all' | 'bought' | 'not' | 'rate' | 'followUpSales' | 'onTime';
+/** Each employee's result. The reports show two more columns than the dashboard. */
+export function Team({ list, customers, tasks, full }: { list: Row[]; customers: boolean; tasks: boolean; full?: boolean }) {
+  const [[sort, down], setSort] = useState<[SortKey, boolean]>([customers ? 'rate' : 'onTime', true]), value = (r: Row) => sort === 'onTime' ? r.tasks ? r.onTime / r.tasks : -1 : r[sort] ?? -1;
+  // Fewer than 10 finished visits is too few to compare, so that person always stays below the others.
+  const rows = [...list].sort((a, b) => sort === 'rate' && (a.finished < 10) !== (b.finished < 10) ? (a.finished < 10 ? 1 : -1) : (sort === 'name' ? a.name.localeCompare(b.name) : Number(value(a)) - Number(value(b))) * (down ? -1 : 1) || a.name.localeCompare(b.name));
+  const head = (k: SortKey, label: Key) => <Sort k={k} now={sort} down={down} onSort={k => setSort([k, sort === k ? !down : k !== 'name'])}>{t(label)}</Sort>;
+  return <table className="team list"><thead><tr>{head('name', 'employee')}{customers && <>{head('all', 'customers')}{head('bought', 'bought')}{head('not', 'not')}{head('rate', 'conversion')}{full && <><th scope="col">{t('mainReason')}</th>{head('followUpSales', 'laterSales')}</>}</>}{tasks && head('onTime', 'tasksOnTime')}</tr></thead>
+    <tbody>{rows.map(r => <tr key={r.id}><td><Avatar name={r.name} /><b>{r.name}</b></td>{customers && <><td data-l={t('customers')}>{r.all}{r.open > 0 && <small>{t('stillOpenN', { n: r.open })}</small>}</td><td data-l={t('bought')}>{r.bought}</td><td data-l={t('not')}>{r.not}</td>
+      <td data-l={t('conversion')}>{r.rate === null ? '-' : <><span className="rate"><b>{r.rate}%</b><i><u style={{ width: r.rate + '%' }} /></i></span><small>{r.finished < 10 ? t('notRanked') : t('xOfY', { n: r.bought, all: r.finished })}</small></>}</td>{full && <><td data-l={t('mainReason')}>{r.reason ? t(`reason.${r.reason}`) : '-'}</td><td data-l={t('laterSales')}>{r.followUpSales}</td></>}</>}{tasks && <td data-l={t('tasksOnTime')}>{r.tasks ? t('xOfY', { n: r.onTime, all: r.tasks }) : '-'}</td>}</tr>)}</tbody></table>;
+}
+
+export function Dashboard({ me, place }: { me: Me; place: Place }) {
+  const [on, setOn] = useState(today), { data: d, error, reload } = useLoad<Board>(`/dashboard?${where(place)}&day=${on}`), company = me.companies.find(c => c.id === place.company)!, hasCustomers = hasModule(company, place.branch, 'customers');
+  const [task, setTask] = useState<string>(), [repair, setRepair] = useState<string>(), [order, setOrder] = useState<string>(), [assign, setAssign] = useState(false), [version, setVersion] = useState(0), refresh = useMemo(() => async () => { setVersion(v => v + 1); await reload(); }, [reload]); useLive(refresh);
+  const c = d?.count, change = d && c!.rate !== null && d.before.rate !== null ? c!.rate - d.before.rate : null, short = on === today() ? 'today' : undefined;
+  return <div className="dash"><div className="lead-row"><div><h2>{!d ? longDay(on) : !d.hasCustomers ? longDay(on) : c!.all ? t('boughtOf', { n: c!.bought, all: c!.all }) + (short ? ' today' : '') : t(short ? 'noCustomersToday' : 'noDay')}</h2>{d?.hasCustomers && <p>{longDay(on)}{d.followUpSales > 0 && `. ${t('followUpSales', { n: d.followUpSales })}`}</p>}</div>
+      <div className="actions"><DayPick value={on} onChange={setOn} />{hasModule(company, place.branch, 'tasks') && <WorkBtn me={me} place={place} module="tasks" kind="main" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}</div></div>
+    {!d || !c ? <Waiting error={error} retry={reload} /> : <div className={`board${d.hasCustomers ? '' : ' few'}`}>
+      {d.hasCustomers && <section className="panel sales"><div className="figures"><div className="hero"><span>{t('conversion')}</span><b>{c.rate === null ? '-' : c.rate + '%'}</b><p>{c.rate === null ? t('nothingFinished') : t('ofFinished', { n: c.bought, all: c.finished })}{change !== null && `, ${change ? t(change > 0 ? 'above' : 'below', { n: Math.abs(change) }) : t('same')}`}</p></div>
+        <dl><div><dt>{t('visitedN')}</dt><dd>{c.all}</dd></div>{RESULTS.map(r => <div key={r}><dt><i className={r} />{t(r)}</dt><dd>{c[r]}</dd></div>)}</dl></div><Hours rows={d.hours} /></section>}
+      {(d.hasTasks || d.hasRepairs || d.hasOrders) && <Panel className="attention" title={t('attention')} side={d.attention.length > 0 && <span className="muted">{t('nowN', { n: d.attention.length })}</span>}>{!d.attention.length ? <p className="calm"><i className="tile"><Icon name="check" /></i>{t('allGood')}</p> : <ul>{d.attention.slice(0, 6).map(i => <li key={i.id}><button type="button" onClick={() => i.kind === 'repair' ? setRepair(i.id) : i.kind === 'order' ? setOrder(i.id) : setTask(i.id)}><span className={'kind ' + (i.state === 'check' ? 'check' : 'late')}><Icon name={`${i.kind}s`} /></span><span className="grow"><b>{i.kind === 'task' ? i.title : `${t(i.kind)} ${i.title}`}</b><small>{i.kind !== 'task' ? t('lateRepair', { name: i.who, stage: t(`${i.kind === 'order' ? 'ostage' : 'stage'}.${i.reason}` as Key) }) : i.state === 'late' ? t('dueWas', { name: i.who, time: when(i.at).toLowerCase() }) : i.state === 'check' ? t('finishedAt', { name: i.who, time: when(i.at).toLowerCase() }) : t('saidNot', { name: i.who, reason: i.reason ?? '' })}</small></span><Status tone={i.state === 'check' ? 'check' : 'late'}>{t(i.state === 'check' ? 'submitted' : i.state === 'late' ? i.kind !== 'task' ? 'late' : 'overdue' : 'not_done')}</Status></button></li>)}</ul>}{d.attention.length > 6 && <a className="link all" href="#tasks">{t('seeAll')}</a>}</Panel>}
+      {d.hasCustomers && <Panel className="half" title={t('whyNotBuy')}>{!d.reasons.length ? <p className="muted">{t('noReasons')}</p> : <Reasons list={d.reasons} />}</Panel>}
+      {hasCustomers && <DueCalls key={place.branch + place.company} place={place} version={version} onChanged={refresh} />}
+      <Panel className="wide" title={t('performance')}>{d.team.length ? <Team list={d.team} customers={d.hasCustomers} tasks={d.hasTasks} /> : <p className="muted">{t('noTeam')}</p>}</Panel></div>}
+    {repair && <RepairDrawer key={repair} id={repair} me={me} place={place} onClose={() => setRepair(undefined)} onChanged={refresh} />}
+    {order && <OrderDrawer key={order} id={order} me={me} place={place} onClose={() => setOrder(undefined)} onChanged={refresh} />}
+    {task && <TaskDrawer key={task} id={task} me={me} place={place} onClose={() => setTask(undefined)} onChanged={refresh} />}
+    {assign && <TaskForm me={me} place={place} onClose={() => setAssign(false)} onDone={refresh} />}</div>;
+}
+/** Follow-up calls, the same list as on the Customers page. */
+function DueCalls({ place, version, onChanged }: { place: Place; version: number; onChanged: () => Promise<unknown> }) {
+  const list = useLoad<Call[]>(`/calls?${where(place)}`), [call, setCall] = useState<Call>(), { reload } = list; useEffect(() => { if (version) void reload(); }, [version, reload]);
+  return <div className="half calls"><Calls list={list.data} error={list.error} retry={list.reload} team onOpen={setCall} />{call && <CallDrawer call={call} onClose={() => setCall(undefined)} onChanged={onChanged} />}</div>;
+}

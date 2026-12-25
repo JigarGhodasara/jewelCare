@@ -1,0 +1,6 @@
+/* Orders use the same list, details and slip as repairs. Only what differs is here. */
+.stages.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); } .stages.seven button { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 6px; text-align: center; }
+.way.eight .track { grid-template-columns: repeat(8, 1fr); } .buttons.five > div { grid-template-columns: repeat(5, minmax(0, 1fr)); } .rlist .stg small { display: block; color: var(--muted); font-size: 13.5px; }
+.share { display: grid; gap: 6px; } .share .btn { width: 100%; color: var(--main); text-decoration: none; } .facts dd { overflow-wrap: anywhere; white-space: pre-line; }
+@media (max-width: 640px) { .stages.seven { grid-template-columns: repeat(4, minmax(0, 1fr)); } .stages.seven button { padding: 8px 4px; gap: 4px; } .stages.seven button:nth-child(5) { border-left: 0; } .stages.seven button:nth-child(n + 5) { border-top: 1px solid var(--border); } }
+@container repairs (max-width: 760px) { .rlist .stg small { display: none; } }
