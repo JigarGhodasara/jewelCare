@@ -7,7 +7,7 @@ import { Area, Buttons, Drawer, Status, Switch, smaller, type Tone } from '../wo
 import type { Key } from '../words.ts';
 
 /* Parts shared by the Super Admin pages. */
-export const MODULES = [['customers', 'Customers'], ['tasks', 'Tasks'], ['repairs', 'Repairs'], ['orders', 'Orders']] as const;
+export const MODULES = [['customers', 'Inquiries'], ['tasks', 'Tasks'], ['repairs', 'Repairs'], ['orders', 'Orders']] as const;
 export type Module = (typeof MODULES)[number][0];
 export interface AdminBranch { id: string; /** The jeweller. */ tenant: string; company: string; name: string; startsOn: string | null; endsOn: string | null; deleteOn: string | null; cleared: boolean; daysLeft: number | null; used: number; limit: number; /** Logged in now, and the most at the same time. */ loggedIn: number; loginLimit: number; modules: Module[] }
 export type ShopStatus = 'active' | 'suspended' | 'archived';
