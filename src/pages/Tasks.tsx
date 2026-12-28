@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type Me, type Priority, type Repeats, type Task } from '../api.ts';
+import { api, type Me, type Priority, type Repeats, type Task, type Voice } from '../api.ts';
 import { addDays, day, dayOf, inputTime, time, toIso, today, when } from '../time.ts';
 import { Avatar, Btn, Choice, Confirm, ErrorNote, Field, Icon, Pick, PickMany, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
@@ -7,6 +7,7 @@ import { Area, Buttons, Drawer, History, PhotoPicker, Photos, Sort, Status, show
 import { t, type Key } from '../words.ts';
 import { CallById } from './Inquiries.tsx';
 import type { Place } from './Entry.tsx';
+import { Voices, sendVoice, type Clip } from '../voice.tsx';
 
 type View = 'open' | 'late' | 'check' | 'done'; type SortKey = 'due' | 'title' | 'who';
 interface List { counts: Record<View, number>; again: Task[]; tasks: Task[]; more: boolean }
@@ -39,7 +40,7 @@ export function Tasks({ me, place }: { me: Me; place: Place }) {
       {!data.tasks.length ? <div className="none-yet"><i className="tile"><Icon name="tasks" /></i><h3>{t(find || who ? 'noTasksMatch' : 'noTasks')}</h3>{!find && !who && view === 'open' && <p>{t('noTasksHelp')}</p>}</div>
         : <table className="list"><thead><tr>{head('title', 'task')}{head('who', 'employee')}{head('due', 'due')}<th scope="col">{t('status')}</th></tr></thead><tbody>
           {data.tasks.map(x => { const [tone, word] = stateOf(x), extra = [x.repeats !== 'never' && t(EVERY[x.repeats]), x.photoNeeded && isOpen(x) && t('photoNeededShort'), x.status === 'not_done' && x.reason].filter(Boolean).join(', '); return <tr key={x.id}>
-            <th scope="row"><button type="button" className="open-row" onClick={() => setOpen(x)}>{x.title}</button>{x.priority !== 'normal' && isOpen(x) && <span className="prio"><Status tone={x.priority === 'urgent' ? 'late' : 'due'}>{t(x.priority)}</Status></span>}{extra && <small className="extra-line">{extra}</small>}</th>
+            <th scope="row"><button type="button" className="open-row" onClick={() => setOpen(x)}>{x.title}</button>{x.voice && <span className="hasvoice" role="img" aria-label={t('hasVoice')} title={t('hasVoice')}><Icon name="mic" /></span>}{x.priority !== 'normal' && isOpen(x) && <span className="prio"><Status tone={x.priority === 'urgent' ? 'late' : 'due'}>{t(x.priority)}</Status></span>}{extra && <small className="extra-line">{extra}</small>}</th>
             <td><span className="mini"><Avatar name={x.who.name} />{x.who.name}</span></td><td>{dueWords(x)}</td><td className="stat"><Status tone={tone}>{t(word)}</Status></td></tr>; })}</tbody></table>}
       {(page > 0 || data.more) && <div className="morerow"><Btn disabled={!page} onClick={() => setPage(page - 1)}>{t('pageBack')}</Btn><span className="help">{t('pageN', { n: page + 1, all: Math.ceil(data.counts[view] / 50) })}</span><Btn disabled={!data.more} onClick={() => setPage(page + 1)}>{t('pageNext')}</Btn></div>}</section>}
     {adding && <TaskForm me={me} place={place} onClose={() => setAdding(false)} onDone={async () => { go('open'); await refresh(); }} />}
@@ -83,26 +84,27 @@ export function TaskForm({ me, place, task, photos: had = [], onClose, onDone }:
     <footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={busy}>{task && !again ? t('saveChanges') : n > 1 ? t('assignN', { n }) : t('assign1')}</Btn></footer></form></Drawer>;
 }
 
-type Full = Task & { photos: string[]; proof: string[]; history: Step[] };
+type Full = Task & { photos: string[]; proof: string[]; voices: Voice[]; history: Step[] };
 /** One task: what to do, what was sent, and only the buttons this person may use. */
 export function TaskDrawer({ id, give, me, place, onClose, onChanged }: { id: string; give?: boolean; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const say = useToast(), { data: x, error, reload } = useLoad<Full>('/tasks/' + id), { busy, error: problem, setError, save } = useSave();
-  const [mode, setMode] = useState<'' | 'edit' | 'back' | 'cannot' | 'remove'>(give ? 'edit' : ''), [note, setNote] = useState(''), [reason, setReason] = useState(''), [proof, setProof] = useState<string[]>();
+  const [mode, setMode] = useState<'' | 'edit' | 'back' | 'cannot' | 'remove'>(give ? 'edit' : ''), [note, setNote] = useState(''), [reason, setReason] = useState(''), [proof, setProof] = useState<string[]>(), [clip, setClip] = useState<Clip>(), [recording, setRecording] = useState(false);
   if (!x) return <Drawer title={t('task')} onClose={onClose}><div className="content"><Waiting error={error} retry={reload} /></div></Drawer>;
   if (mode === 'edit' && x.can.edit) return <TaskForm me={me} place={place} task={x} photos={x.photos} onClose={() => give ? onClose() : setMode('')} onDone={async () => { await Promise.all([reload(), onChanged()]); }} />;
-  const [tone, word] = stateOf(x), sent = proof ?? x.proof, step = (name: string, body?: object, stay = false) => void save(async () => { try { await post(`/tasks/${id}/${name}`, body); } catch (e) { void reload(); throw e; } await Promise.all([reload(), onChanged()]); setMode(''); setReason(''); if (!stay) { say('saved'); onClose(); } });
+  const [tone, word] = stateOf(x), sent = proof ?? x.proof, step = (name: string, body?: object, stay = false) => void save(async () => { try { if (clip && (name === 'complete' || name === 'not-done')) { await sendVoice(id, clip); setClip(undefined); } /* recorded but not sent yet */ await post(`/tasks/${id}/${name}`, body); } catch (e) { void reload(); throw e; } await Promise.all([reload(), onChanged()]); setMode(''); setReason(''); if (!stay) { say('saved'); onClose(); } });
   const why = (name: string, label: Key, button: Key, quick?: Key[]) => <form noValidate onSubmit={onSubmit(() => reason.trim() ? step(name, { reason }) : setError('need_reason'))}>{quick && <Buttons look="why small" label={t(label)} options={quick.map(k => ({ value: t(k), label: t(k) }))} value={[reason]} onChange={([r]) => setReason(r!)} />}<Area label={quick ? t('whyNotOther') : t(label)} value={reason} maxLength={300} autoFocus={!quick} onChange={e => { setReason(e.target.value); setError(undefined); }} /><footer><ErrorNote code={problem} /><Btn type="button" disabled={busy} onClick={() => { setMode(''); setError(undefined); }}>{t('cancel')}</Btn><Btn kind={name === 'send-back' ? 'main' : 'danger'} busy={busy}>{t(button)}</Btn></footer></form>;
   const facts: [Key, string | false][] = [['assignedTo', x.who.name], ['givenBy', x.by.name], ['due', dueWords(x)], ['priority', x.priority !== 'normal' && t(x.priority)], ['repeat', x.repeats !== 'never' && t(EVERY[x.repeats])], ['photoNeeded', x.photoNeeded && t('yes')]];
-  return <Drawer title={x.title} sub={<><Status tone={tone}>{t(word)}</Status>{isOpen(x) && word !== x.status && t(x.status)}</>} dirty={!!(note || reason || proof?.length) && !busy && mode !== 'remove'} onClose={onClose}>
+  return <Drawer title={x.title} sub={<><Status tone={tone}>{t(word)}</Status>{isOpen(x) && word !== x.status && t(x.status)}</>} dirty={!!(note || reason || proof?.length || clip || recording) && !busy && mode !== 'remove'} onClose={onClose}>
     {mode === 'back' ? why('send-back', 'whySendBack', 'sendBack') : mode === 'cannot' ? why('not-done', 'whyCannot', 'save', ['why.time', 'why.missing', 'why.help']) : <><div className="content">
       {x.reason && <p className={'note ' + (x.status === 'not_done' ? 'bad' : 'warn')}><b>{t(x.status === 'not_done' ? 'not_done' : 'sentBack')}</b><span className="words">{x.reason}</span></p>}
       {x.description && <p className="words">{x.description}</p>}{x.photos.length > 0 && <Photos ids={x.photos} />}
       <dl>{facts.map(([k, v]) => v && <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>
+      <Voices task={id} voices={x.voices} canAdd={x.can.voice} clip={clip} onClip={setClip} onRecording={setRecording} onChanged={() => Promise.all([reload(), onChanged()])} />
       {x.can.complete ? <><PhotoPicker label={t(x.photoNeeded ? 'photoProof' : 'photos')} ids={sent} onChange={ids => { setProof(ids); setError(undefined); }} /><Area label={t('noteOptional')} value={note} maxLength={500} rows={2} onChange={e => setNote(e.target.value)} /></>
         : (x.submittedAt || x.proof.length > 0) && <section className="note"><b>{t('whatWasDone')}{x.submittedAt && `, ${day(dayOf(x.submittedAt)).toLowerCase()} ${time(x.submittedAt)}`}</b>{x.note && <span className="words">{x.note}</span>}{x.proof.length > 0 && <Photos ids={x.proof} />}</section>}
       <History steps={x.history} /></div>
       {(problem || Object.values(x.can).some(Boolean)) && <footer><ErrorNote code={problem} />{(x.can.edit || x.can.remove) && <span className="left row">{x.can.remove && x.kind === 'work' && <Btn kind="quiet" icon="trash" disabled={busy} onClick={() => setMode('remove')}>{t('removeTask')}</Btn>}{x.can.edit && x.status !== 'not_done' && <Btn disabled={busy} onClick={() => setMode('edit')}>{t('edit')}</Btn>}</span>}
-        {x.can.notDone && <Btn disabled={busy} onClick={() => setMode('cannot')}>{t('cannotDo')}</Btn>}{x.can.start && <Btn kind={x.status === 'not_done' && x.can.edit ? '' : 'main'} busy={busy} onClick={() => step('start', {}, true)}>{t(x.status === 'not_done' ? 'startAfterAll' : 'start')}</Btn>}{x.can.edit && x.status === 'not_done' && <Btn kind="main" disabled={busy} onClick={() => setMode('edit')}>{t('assignAgain')}</Btn>}{x.can.complete && <Btn kind="main" icon="check" busy={busy} onClick={() => x.photoNeeded && !sent.length ? setError('need_photo') : step('complete', { note, photos: sent })}>{t('complete')}</Btn>}
+        {x.can.notDone && <Btn disabled={busy || recording} onClick={() => setMode('cannot')}>{t('cannotDo')}</Btn>}{x.can.start && <Btn kind={x.status === 'not_done' && x.can.edit ? '' : 'main'} busy={busy} onClick={() => step('start', {}, true)}>{t(x.status === 'not_done' ? 'startAfterAll' : 'start')}</Btn>}{x.can.edit && x.status === 'not_done' && <Btn kind="main" disabled={busy} onClick={() => setMode('edit')}>{t('assignAgain')}</Btn>}{x.can.complete && <Btn kind="main" icon="check" disabled={recording} busy={busy} onClick={() => x.photoNeeded && !sent.length ? setError('need_photo') : step('complete', { note, photos: sent })}>{t('complete')}</Btn>}
         {x.can.check && <><Btn disabled={busy} onClick={() => setMode('back')}>{t('sendBack')}</Btn><Btn kind="main" icon="check" busy={busy} onClick={() => step('accept')}>{t('accept')}</Btn></>}</footer>}</>}
     {mode === 'remove' && <Confirm icon="trash" title={t('removeTaskAsk')} text={t('removeTaskHelp')} yes={t('removeTask')} busy={busy} onYes={() => step('remove')} onClose={() => setMode('')} />}</Drawer>;
 }
