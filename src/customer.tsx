@@ -49,7 +49,7 @@ export const Used = ({ d, word, onUse }: { d: Typing; word: Key; onUse: (c: Chos
 /** Adds or corrects a customer in the middle of the screen. It can open on top of another form, so it is put outside of that form. */
 export function CustomerDialog({ id, start = NO_DETAILS, first = 'name', title, word = 'openThis', onClose, onUse, onSaved, ...place }: { id?: string; start?: Details; first?: 'name' | 'mobile'; title: Key; word?: Key; company: string; branch: string; onClose: () => void; onUse: (c: Chosen) => void; onSaved?: () => Promise<unknown> }) {
   const say = useToast(), d = useDetails({ id, start, ...place, onSaved: async c => { await onSaved?.(); say(id ? 'saved' : 'customerAdded'); onUse(c); } });
-  return createPortal(<Drawer center title={t(title)} dirty={d.changed && !d.busy} onClose={onClose}><form noValidate onSubmit={e => { e.stopPropagation(); e.preventDefault(); d.send(); }}><Fields d={d} first={first} />
+  return createPortal(<Drawer title={t(title)} dirty={d.changed && !d.busy} onClose={onClose}><form noValidate onSubmit={e => { e.stopPropagation(); e.preventDefault(); d.send(); }}><Fields d={d} first={first} />
     <footer><Used d={d} word={word} onUse={onUse} /><Btn type="button" disabled={d.busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={d.busy}>{t(id ? 'saveChanges' : 'addCustomer')}</Btn></footer></form></Drawer>, document.body);
 }
 

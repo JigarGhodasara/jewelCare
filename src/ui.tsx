@@ -63,7 +63,17 @@ export function Menu({ button, label, className = '', children }: { button: Reac
   // Keep the whole list inside the window: open upwards when there is more room there, and scroll inside when it is long.
   useLayoutEffect(() => {
     const pop = box.current?.querySelector<HTMLElement>('.pop');
-    if (!open || !pop?.offsetParent) return;
+    if (!open || !pop) return;
+    // Inside a dialog the list floats above it. Otherwise a short dialog would cut it off.
+    if (box.current!.closest('dialog')) {
+      const float = () => {
+        if (!box.current) return; const a = box.current.getBoundingClientRect(), below = innerHeight - a.bottom - 16, above = a.top - 16;
+        Object.assign(pop.style, { position: 'fixed', right: 'auto', bottom: 'auto', minWidth: a.width + 'px', maxHeight: 'none' }); const up = pop.scrollHeight > below && above > below, most = Math.max(120, Math.min(420, up ? above : below)); pop.style.maxHeight = most + 'px';
+        pop.style.left = Math.max(8, Math.min(a.left, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = (up ? a.top - 8 - pop.offsetHeight : a.bottom + 8) + 'px';
+      };
+      float(); addEventListener('resize', float); addEventListener('scroll', float, true); return () => { removeEventListener('resize', float); removeEventListener('scroll', float, true); };
+    }
+    if (!pop.offsetParent) return;
     const fit = () => {
       if (!box.current || !pop.offsetParent) return; // hidden after the window was made smaller
       const area = box.current.closest('.tray')?.getBoundingClientRect(), bar = document.querySelector('.side')?.getBoundingClientRect(), a = pop.offsetParent.getBoundingClientRect();

@@ -32,13 +32,15 @@ export const showProblem = () => setTimeout(() => document.querySelector('.drawe
 export type Tone = 'late' | 'due' | 'good' | 'check' | 'plain';
 export const Status = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={'status ' + tone}>{children}</span>;
 
-/** A panel from the right, or with "center" a dialog in the middle. It asks before closing when something is not saved. */
-export function Drawer({ title, sub, dirty = false, center, onClose, children }: { center?: boolean; title: string; sub?: ReactNode; dirty?: boolean; onClose: () => void; children: ReactNode }) {
+/** A dialog in the middle of the screen. It asks before closing when something is not saved. */
+export function Drawer({ title, sub, dirty = false, onClose, children }: { title: string; sub?: ReactNode; dirty?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), [asking, setAsking] = useState(false), id = useId();
   useUnsaved(dirty); // A form can mark the box to start in with data-first. Otherwise the browser would start at the close button.
   useEffect(() => { ref.current?.showModal(); ref.current?.querySelector<HTMLElement>('[data-first]')?.focus(); }, []);
   const leave = () => dirty ? setAsking(true) : onClose();
-  return <><dialog className={center ? 'drawer center' : 'drawer'} ref={ref} aria-labelledby={id} onCancel={e => { if (e.target === ref.current) { e.preventDefault(); leave(); } }} onMouseDown={e => { if (e.target === ref.current) leave(); }}>
+  // The scroll bar belongs to the dialog itself, so only a press outside its edges closes it.
+  const outside = (e: { target: unknown; clientX: number; clientY: number }) => { const d = ref.current; if (!d || e.target !== d) return false; const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  return <><dialog className="drawer" ref={ref} aria-labelledby={id} onCancel={e => { if (e.target === ref.current) { e.preventDefault(); leave(); } }} onMouseDown={e => { if (outside(e)) leave(); }}>
       <div className="sheet"><header><div><h2 id={id}>{title}</h2>{sub && <div className="sub">{sub}</div>}</div><button type="button" className="close" aria-label={t('close')} onClick={leave}><Icon name="close" /></button></header>{children}</div>
       {asking && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => { unsaved.clear(); onClose(); }} onClose={() => setAsking(false)} />}</dialog></>;
 }
