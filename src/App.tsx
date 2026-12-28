@@ -5,6 +5,7 @@ import { Login, NewPassword, Select, rememberShop, type Place } from './pages/En
 import { Mark, Name } from './Logo.tsx';
 import { Customers } from './pages/Customers.tsx';
 import { Inquiries } from './pages/Inquiries.tsx';
+import { Products } from './pages/Products.tsx';
 import { IdleWatch, idleOver, usedNow } from './Idle.tsx';
 import { logoOf } from './pages/Company.tsx';
 import { Settings } from './pages/Settings.tsx';
@@ -86,15 +87,15 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   const works = (['tasks', 'customers', 'repairs', 'orders'] as const).some(a => me.rights[a].includes('view') && hasModule(company, branch, a)), list: IconName[] = isBoss(me) || works ? ['dashboard'] : [];
   // Everybody who works with inquiries, repairs or orders uses the same list of customers.
   if ((['customers', 'repairs', 'orders'] as const).some(a => me.rights[a].includes('view') && hasModule(company, branch, a))) list.push('customers');
-  for (const area of ['customers', 'tasks', 'repairs', 'orders', 'reports'] as const)
-    if (me.rights[area].includes('view') && hasModule(company, branch, area === 'reports' ? 'customers' : area)) list.push(area === 'customers' ? 'inquiries' : area);
+  for (const area of ['customers', 'products', 'tasks', 'repairs', 'orders', 'reports'] as const)
+    if (me.rights[area].includes('view') && hasModule(company, branch, area === 'reports' || area === 'products' ? 'customers' : area)) list.push(area === 'customers' ? 'inquiries' : area);
   if (isBoss(me)) list.push('staff');
   if (me.user.role === 'Owner') list.push('log');
   list.push('settings');
   return list;
 }
 /** The menu in groups, so it is easy to scan. */
-const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'tasks', 'repairs', 'orders', 'reports', 'staff', 'log', 'settings'];
+const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'reports', 'staff', 'log', 'settings'];
 /** Pages that work today. The others are marked "Soon" in the menu. */
 const BUILT: IconName[] = ORDER;
 
@@ -127,6 +128,7 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   if (page === 'dashboard') content = isBoss(me) ? <Dashboard key={where} me={me} place={place} /> : <MyWork key={where} me={me} place={place} />;
   else if (page === 'customers') content = <Customers key={where} me={me} place={place} />;
   else if (page === 'inquiries') content = <Inquiries key={where} me={me} place={place} />;
+  else if (page === 'products') content = <Products key={where} me={me} place={place} sub={sub} />;
   else if (page === 'tasks') content = <Tasks key={where} me={me} place={place} />;
   else if (page === 'repairs') content = <Repairs key={where} me={me} place={place} />;
   else if (page === 'orders') content = <Orders key={where} me={me} place={place} />;

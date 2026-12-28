@@ -1,10 +1,10 @@
-export type Area = 'tasks' | 'repairs' | 'orders' | 'customers' | 'reports';
+export type Area = 'tasks' | 'repairs' | 'orders' | 'customers' | 'products' | 'reports';
 export type Right = 'view' | 'add' | 'edit' | 'delete' | 'assign' | 'verify';
 export type StaffRole = 'Admin' | 'Manager' | 'User' | 'Viewer';
 export type Role = 'Owner' | StaffRole;
 export type EditableRole = Exclude<StaffRole, 'Admin'>;
 export type RightsMap = Record<Area, Right[]>;
-export const AREAS: Area[] = ['tasks', 'repairs', 'orders', 'customers', 'reports'];
+export const AREAS: Area[] = ['tasks', 'repairs', 'orders', 'customers', 'products', 'reports'];
 export const RIGHTS: Right[] = ['view', 'add', 'edit', 'delete', 'assign', 'verify'];
 export const EDITABLE_ROLES: EditableRole[] = ['Manager', 'User', 'Viewer'];
 
@@ -29,11 +29,13 @@ export interface Chosen { id: string; name: string | null; mobile: string | null
 export type Result = 'open' | 'bought' | 'not';
 export type Reason = 'price' | 'design' | 'size' | 'stock' | 'looking' | 'back' | 'other';
 export type Item = 'ring' | 'necklace' | 'earrings' | 'bangles' | 'chain' | 'mangalsutra' | 'pendant' | 'other';
+/** A product of the company's own list, as it is shown in an inquiry. */
+export interface Shown { id: string; name: string; category: string; purity: string }
 export interface Visit {
   id: string; branch: string; who: Person; helper: Person | null; startedAt: string; closedAt: string | null; result: Result; reason: Reason | null; reasonNote: string | null; tagNo: string | null; billNo: string | null; amount: number | null;
-  items: Item[]; customer: Chosen | null; name: string | null; mobile: string | null; call: { id: string; on: string; outcome: 'bought' | 'not_interested' | null } | null; canEdit: boolean; canRemove: boolean;
+  /** Only inquiries from before the product list have items. */ items: Item[]; products: Shown[]; customer: Chosen | null; name: string | null; mobile: string | null; call: { id: string; on: string; outcome: 'bought' | 'not_interested' | null } | null; canEdit: boolean; canRemove: boolean;
 }
-export interface Call { id: string; on: string; visit: string; visitedAt: string; name: string | null; mobile: string | null; note: string | null; who: Person; items: Item[]; canDo: boolean }
+export interface Call { id: string; on: string; visit: string; visitedAt: string; name: string | null; mobile: string | null; note: string | null; who: Person; items: Item[]; products: Shown[]; canDo: boolean }
 export type Priority = 'normal' | 'high' | 'urgent';
 export type Repeats = 'never' | 'daily' | 'weekly' | 'monthly';
 export interface Task {
