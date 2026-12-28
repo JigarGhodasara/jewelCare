@@ -41,8 +41,9 @@ export type Repeats = 'never' | 'daily' | 'weekly' | 'monthly';
 export interface Task {
   id: string; kind: 'work' | 'call'; visit: string | null; branch: string; title: string; description: string | null; who: Person; by: Person; dueAt: string; priority: Priority; photoNeeded: boolean; checkNeeded: boolean; repeats: Repeats; stillRepeats: boolean;
   status: 'assigned' | 'started' | 'submitted' | 'done' | 'not_done'; note: string | null; reason: string | null; outcome: string | null; submittedAt: string | null; doneAt: string | null;
-  can: Record<'start' | 'complete' | 'notDone' | 'check' | 'edit' | 'remove', boolean>;
+  can: Record<'start' | 'complete' | 'notDone' | 'voice' | 'check' | 'edit' | 'remove', boolean>; /** In the list: it has a voice update. */ voice?: boolean;
 }
+export interface Voice { id: string; who: string | null; at: string; seconds: number; canDelete: boolean }
 export type Work = 'polish' | 'resize' | 'tighten' | 'join' | 'clean' | 'other';
 export type RepairStage = 'give' | 'karigar' | 'check' | 'call' | 'deliver' | 'delivered' | 'cancelled';
 export interface Repair {
