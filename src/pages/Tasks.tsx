@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type Me, type Priority, type Repeats, type Task } from '../api.ts';
 import { addDays, day, dayOf, inputTime, time, toIso, today, when } from '../time.ts';
-import { Avatar, Btn, Choice, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
+import { Avatar, Btn, Choice, Confirm, ErrorNote, Field, Icon, Pick, PickMany, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
 import { Area, Buttons, Drawer, History, PhotoPicker, Photos, Sort, Status, showProblem, Switch, branchesOf, post, useLive, usePeople, where, type Step, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
@@ -61,6 +61,7 @@ export function TaskForm({ me, place, task, photos: had = [], onClose, onDone }:
   const again = task?.status === 'not_done', passed = again && new Date(task.dueAt) <= new Date(), kept = passed ? undefined : task; // given again: choose the person afresh, and a new time if the old one has passed
   const [start] = useState(() => ({ title: task?.title ?? '', description: task?.description ?? '', people: task && !again ? [task.who.id] : [] as string[], date: kept ? dayOf(kept.dueAt) : early ? today() : addDays(today(), 1), time: kept ? inputTime(kept.dueAt) : early ? '18:00' : '11:00', priority: task?.priority ?? 'normal' as Priority, repeats: task?.repeats ?? 'never' as Repeats, photoNeeded: task?.photoNeeded ?? false, checkNeeded: task?.checkNeeded ?? true, photos: had }));
   const [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change })), n = f.people.length, onlyMe = n === 1 && f.people[0] === me.user.id;
+  const names = people.map(p => ({ value: p.id, label: p.id === me.user.id ? `${p.name} (${t('me')})` : p.name }));
   const problems = { title: !f.title.trim(), people: !n, date: !f.date, time: !f.time }, opts = <V extends string>(...v: V[]) => v.map(value => ({ value, label: t(value as Key) }));
   const submit = () => { setTried(true); if (Object.values(problems).some(Boolean)) return void showProblem(); void save(async () => {
     const { people, date, time, ...rest } = f, body = { ...rest, dueAt: kept && date === start.date && time === start.time ? kept.dueAt : toIso(date, time) };
@@ -71,7 +72,8 @@ export function TaskForm({ me, place, task, photos: had = [], onClose, onDone }:
     {again && <p className="note bad"><b>{t('saidNotDone', { name: task.who.name })}</b><span className="words">{task.reason}</span></p>}
     <Field label={t('whatToDo')} value={f.title} onChange={e => set({ title: e.target.value })} placeholder={t('whatToDoHint')} error={tried && problems.title ? t('required') : undefined} maxLength={120} autoFocus={!task} autoComplete="off" />
     {places.length > 1 && !task && <div className="field"><b>{t('branch')}</b><Pick bare label={t('branch')} value={branch} onChange={b => { setBranch(b); set({ people: [] }); }} options={places.map(b => ({ value: b.id, label: b.name, icon: 'pin' as const }))} /></div>}
-    {data && !people.length ? <p className="note">{t('noPeople')}</p> : <Buttons many={!task} look="why small" label={t('whoWill')} options={people.map(p => ({ value: p.id, label: p.id === me.user.id ? `${p.name} (${t('me')})` : p.name }))} value={f.people} onChange={people => set({ people })} error={tried && problems.people ? t('choosePerson') : undefined} />}
+    {data && !people.length ? <p className="note">{t('noPeople')}</p> : <div className="field"><b>{t('whoWill')}</b>{task ? <Pick bare label={t('whoWill')} value={f.people[0] ?? ''} onChange={id => set({ people: id ? [id] : [] })} options={[...(n ? [] : [{ value: '', label: t('chooseWho') }]), ...names]} />
+      : <PickMany label={t('whoWill')} empty={t('chooseWho')} help={t('chooseSeveral')} options={names} value={f.people} onChange={people => set({ people })} />}{tried && problems.people && <p className="error">{t('choosePerson')}</p>}</div>}
     {n > 1 && <p className="help">{t('eachOwn')}</p>}
     <div className="two"><DateField label={t('dueDate')} min={today()} value={f.date} onChange={date => set({ date })} error={tried && problems.date ? t('chooseDate') : undefined} /><Field label={t('dueTime')} type="time" value={f.time} onChange={e => set({ time: e.target.value })} error={tried && problems.time ? t('chooseTime') : undefined} /></div>
     <Choice<Priority> label={t('priority')} options={opts('normal', 'high', 'urgent')} value={f.priority} onChange={priority => set({ priority })} />
