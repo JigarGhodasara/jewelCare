@@ -58,10 +58,10 @@ export function Orders({ me, place }: { me: Me; place: Place }) {
 
 /* ---------- Take an order, or correct its details ---------- */
 function OrderForm({ me, place, order: o, onClose, onDone }: { me: Me; place: Place; order?: Full; onClose: () => void; onDone: (id: string) => Promise<unknown> }) {
-  const say = useToast(), { busy, error, save } = useSave(), [tried, setTried] = useState(false), [adding, setAdding] = useState(false), places = branchesOf(me, place, 'orders'), [branch, setBranch] = useState(o?.branch ?? places[0]!.id), { data: people = [] } = usePeople({ company: place.company, branch }, 'orders');
+  const say = useToast(), { busy, error, save } = useSave(), [tried, setTried] = useState(false), places = branchesOf(me, place, 'orders'), [branch, setBranch] = useState(o?.branch ?? places[0]!.id), { data: people = [] } = usePeople({ company: place.company, branch }, 'orders');
   const [start] = useState(() => ({ photos: o?.photos ?? [] as string[], customer: o?.customer ?? null, item: o?.item as Item | undefined, itemNote: o?.itemNote ?? '', purity: o?.purity as Purity | undefined, purityNote: o?.purityNote ?? '', size: o?.size ?? '', details: o?.details ?? '', weight: o ? String(o.weight) : '', deliverOn: o?.deliverOn ?? '', advance: o?.advance == null ? '' : String(o.advance), userId: o?.who.id ?? me.user.id, billNo: o?.billNo ?? '', huid: o?.huid ?? '' }));
   const [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change }));
-  const problems = { customer: !f.customer || adding, item: !f.item, itemNote: f.item === 'other' && !f.itemNote.trim(), purity: !f.purity, purityNote: f.purity === 'other' && !f.purityNote.trim(), weight: !okWeight(f.weight), deliverOn: !f.deliverOn, advance: !/^(\d{1,10}(\.\d{0,2})?)?$/.test(f.advance), billNo: !!o?.billNo && !f.billNo.trim() };
+  const problems = { customer: !f.customer, item: !f.item, itemNote: f.item === 'other' && !f.itemNote.trim(), purity: !f.purity, purityNote: f.purity === 'other' && !f.purityNote.trim(), weight: !okWeight(f.weight), deliverOn: !f.deliverOn, advance: !/^(\d{1,10}(\.\d{0,2})?)?$/.test(f.advance), billNo: !!o?.billNo && !f.billNo.trim() };
   const bad = (k: keyof typeof problems, key: Key) => tried && problems[k] ? t(key) : undefined;
   const submit = () => { setTried(true); if (Object.values(problems).some(Boolean)) return void showProblem(); void save(async () => {
     const { weight, advance, billNo, huid, customer, ...rest } = f, body = { ...rest, customerId: customer!.id, weight: Number(weight), advance: advance ? Number(advance) : null };
@@ -70,10 +70,10 @@ function OrderForm({ me, place, order: o, onClose, onDone }: { me: Me; place: Pl
   }); };
   // The person who follows it is always in the list, even when they work somewhere else now.
   const choices: Person[] = [me.user, ...(o ? [o.who] : []), ...people].filter((p, i, all) => all.findIndex(x => x.id === p.id) === i);
-  return <Drawer title={o ? t('editRepair', { n: o.number }) : t('newOrder')} dirty={(adding || JSON.stringify(f) !== JSON.stringify(start)) && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
+  return <Drawer title={o ? t('editRepair', { n: o.number }) : t('newOrder')} dirty={JSON.stringify(f) !== JSON.stringify(start) && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
     <PhotoPicker label={t('designPhoto')} ids={f.photos} onChange={photos => set({ photos })} />
     {places.length > 1 && !o && <div className="field"><b>{t('branch')}</b><Pick bare label={t('branch')} value={branch} onChange={b => { setBranch(b); set({ userId: me.user.id }); }} options={places.map(b => ({ value: b.id, label: b.name, icon: 'pin' as const }))} /></div>}
-    <CustomerPick called me={me} company={place.company} branch={branch} label={t('customer')} value={f.customer} onChange={customer => set({ customer })} onAdding={setAdding} error={bad('customer', adding ? 'addFirst' : 'chooseCustomer')} />
+    <CustomerPick called me={me} company={place.company} branch={branch} label={t('customer')} value={f.customer} onChange={customer => set({ customer })} error={bad('customer', 'chooseCustomer')} />
     <Buttons<Item> label={t('item')} options={ITEMS.map(value => ({ value, label: t(`item.${value}`) }))} value={f.item ? [f.item] : []} onChange={([item]) => set({ item })} error={bad('item', 'chooseOne')} />
     <Field label={t(f.item === 'other' ? 'whichItem' : 'itemDetails')} value={f.itemNote} onChange={e => set({ itemNote: e.target.value })} placeholder={t('itemDetailsHint')} error={bad('itemNote', 'required')} maxLength={120} autoComplete="off" />
     <Buttons<Purity> look="five" label={t('purity')} options={PURITIES.map(value => ({ value, label: t(`purity.${value}`) }))} value={f.purity ? [f.purity] : []} onChange={([purity]) => set({ purity })} error={bad('purity', 'chooseOne')} />
