@@ -8,7 +8,7 @@ const server = (process.env.JEWEL_SERVER ?? '').trim().replace(/\/+$/, '');
 if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(server)) { console.error('JEWEL_SERVER is missing or wrong in Vercel. It must look like http://203.0.113.10:4000'); process.exit(1); }
 if (!process.env.JEWEL_SECRET) { console.error('JEWEL_SECRET is missing in Vercel.'); process.exit(1); }
 
-const csp = "default-src 'self';base-uri 'self';font-src 'self' data:;form-action 'self';frame-ancestors 'none';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' 'unsafe-inline';upgrade-insecure-requests";
+const csp = "default-src 'self';base-uri 'self';font-src 'self' data:;form-action 'self';frame-ancestors 'none';img-src 'self' data:;media-src 'self' blob:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' 'unsafe-inline';upgrade-insecure-requests";
 const out = '.vercel/output';
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
