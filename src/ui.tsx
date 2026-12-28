@@ -118,6 +118,13 @@ function PickList<V extends string>({ options, value, pick }: { options: Option<
   return <>{options.length > 8 && <FindBox value={find} onChange={setFind} />}
     {shown.map(o => <MenuItem key={o.value} icon={o.icon} help={o.help} checked={o.value === value} onPick={() => pick(o.value)}>{o.label}</MenuItem>)}{!shown.length && <p className="grouphead">{t('nothingFound')}</p>}</>;
 }
+/** A dropdown for choosing several things. It stays open until the person clicks somewhere else. */
+export function PickMany<V extends string>({ label, empty, help, options, value, onChange }: { label: string; /** Shown while nothing is chosen. */ empty: string; help: string; options: Option<V>[]; value: V[]; onChange: (v: V[]) => void }) {
+  const names = options.filter(o => value.includes(o.value)).map(o => o.label).join(', ') || empty, [find, setFind] = useState(''), shown = options.filter(o => o.label.toLowerCase().includes(find.trim().toLowerCase()));
+  return <Menu className="pick" label={`${label}: ${names}`} button={<><b>{names}</b><Icon name="down" /></>}>
+    {() => <>{options.length > 8 && <FindBox value={find} onChange={setFind} />}<p className="grouphead">{help}</p>
+      {shown.map(o => { const on = value.includes(o.value); return <button key={o.value} type="button" className="item" role="menuitemcheckbox" aria-checked={on} tabIndex={-1} onClick={() => onChange(on ? value.filter(v => v !== o.value) : [...value, o.value])}><span>{o.label}</span>{on && <Icon name="check" />}</button>; })}{!shown.length && <p className="grouphead">{t('nothingFound')}</p>}</>}</Menu>;
+}
 export const FindBox = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => { return <label className="find"><span className="hidden">{t('find')}</span><Icon name="search" /><input value={value} onChange={e => onChange(e.target.value)} placeholder={t('find')} /></label>; };
 
 export const ErrorNote = ({ code }: { code?: string }) => { return <div role="alert" className="alertbox">{code && <p><Icon name="alert" />{t(code as Key)}</p>}</div>; };
