@@ -4,7 +4,7 @@ import { day, dayOf, longDay, time, today, when } from '../time.ts';
 import { Btn, Icon, Waiting, useLoad, useSave, useToast, type IconName } from '../ui.tsx';
 import { Status, post, useLive, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
-import { CallDrawer, NewCustomer, VisitDrawer, itemWords } from './Customers.tsx';
+import { CallDrawer, NewInquiry, VisitDrawer, itemWords } from './Inquiries.tsx';
 import type { Place } from './Entry.tsx';
 import { OrderDrawer, orderStatus } from './Orders.tsx';
 import { RepairDrawer, itemName, repairStatus } from './Repairs.tsx';
@@ -41,7 +41,7 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
       info: [!mine && x.who.name, begun && x.reason ? t('sentBackWhy', { reason: x.reason }) : begun && t('started'), (late || soon) && t('dueAt', { time: late && !soon ? sayDay(dayOf(x.dueAt)) : time(x.dueAt) }), x.priority !== 'normal' && t(x.priority), x.photoNeeded && t('photoNeededShort')].filter(Boolean).join(', ') };
   };
   const sayWhen = (x: Task) => day(dayOf(x.dueAt));
-  const ofVisit = (v: Visit): Line => ({ key: v.id, rank: 1, at: v.startedAt, icon: 'customers', tone: 'due', title: v.name ?? v.mobile ?? t('walkIn'), state: t('open'), open: () => setVisit(v.id),
+  const ofVisit = (v: Visit): Line => ({ key: v.id, rank: 1, at: v.startedAt, icon: 'inquiries', tone: 'due', title: v.name ?? v.mobile ?? t('walkIn'), state: t('open'), open: () => setVisit(v.id),
     info: [!mine && v.who.name, t('cameAt', { time: time(v.startedAt) }), itemWords(v.items)].filter(Boolean).join(', '), act: v.canEdit ? { word: 'finishVisit', go: () => setVisit(v.id) } : undefined });
   const ofCall = (c: Call): Line => { const late = c.on < today(), soon = c.on === today(); return { key: c.id, rank: 2, at: c.on, icon: 'phone', tone: late ? 'late' : soon ? 'due' : 'plain', title: t('callName', { name: c.name ?? c.mobile ?? t('customer') }), state: late ? t('missed') : soon ? t('callToday') : day(c.on), open: () => setCall(c),
     info: [!mine && c.who.name, late && t('dueAt', { time: sayDay(c.on) }), c.name && c.mobile, itemWords(c.items), c.note].filter(Boolean).join(', '), act: c.canDo ? { word: 'callBtn', go: () => setCall(c) } : undefined }; };
@@ -73,11 +73,11 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
   const late = today_?.filter(l => l.tone === 'late').length ?? 0, team = d ? [...d.again.map(x => ofStuck(x, true)), ...d.check.map(x => ofDone(x, 'check')), ...d.teamRepairs.filter(r => r.can.check).map(r => ofRepair(r)), ...d.teamOrders.filter(o => o.can.verify).map(o => ofOrder(o)), ...d.teamOrders.filter(o => !o.can.verify).map(o => ofOrder(o, false)), ...d.teamRepairs.filter(r => !r.can.check).map(r => ofRepair(r, false)), ...d.late.map(ofOther)] : [];
   const n = today_?.length ?? 0, waiting = d ? [...d.waiting.map(x => x.status === 'not_done' ? ofStuck(x, false) : ofDone(x, 'waiting')), ...d.repairs.filter(checked).map(r => ({ ...ofRepair(r), tone: r.late ? 'late' as const : 'check' as const, state: r.late ? repairStatus(r)[1] : t('submitted') })), ...d.orders.filter(verified).map(o => ({ ...ofOrder(o), tone: o.late ? 'late' as const : 'check' as const, state: o.late ? orderStatus(o)[1] : t('submitted') }))] : [];
   return <div className="mywork"><div className="lead-row"><div><h2>{!d ? longDay(today()) : !mine ? t(!n ? 'teamNone' : n === 1 ? 'teamOne' : 'teamMany', { n }) : !n ? t('allDone') : t(n === 1 ? 'oneNow' : 'manyNow', { n })}</h2>{d && <p>{longDay(today())}{late > 0 && <>. <b className="lateword">{t('lateN', { n: late })}</b></>}</p>}</div>
-      <div className="actions">{d?.hasTasks && me.rights.tasks.includes('add') && <WorkBtn me={me} place={place} module="tasks" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}{d?.hasCustomers && me.rights.customers.includes('add') && <NewCustomer me={me} place={place} onSaved={reload} />}</div></div>
+      <div className="actions">{d?.hasTasks && me.rights.tasks.includes('add') && <WorkBtn me={me} place={place} module="tasks" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}{d?.hasCustomers && me.rights.customers.includes('add') && <NewInquiry me={me} place={place} onSaved={reload} />}</div></div>
     {!d || !today_ || !next ? <Waiting error={error} retry={reload} /> : <div className="workgrid"><div>
       <Box title={t(mine ? 'doNow' : 'teamNow')} count={n} className="now-box">{problem && <p className="error" role="alert">{t(problem as Key)}</p>}{n ? <Lines list={today_} busy={starting} /> : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t(mine ? 'nothingNow' : 'teamNothing')}</b><small>{t(mine ? 'nothingNowHelp' : 'teamNothingHelp')}</small></span></p>}</Box>
       {team.length > 0 && <Box title={t('teamNeeds')} count={team.length}><Lines list={team} few={5} /></Box>}</div><div>
-      {(d.hasCustomers || d.hasTasks) && <section className="card flush workbox day-box"><header><h2>{t(mine ? 'myDay' : 'teamDay')}</h2></header><dl>{d.hasCustomers && <><div><dt>{t('customers')}</dt><dd>{d.day.customers}</dd></div><div><dt>{t('bought')}</dt><dd>{d.day.bought}</dd></div><div><dt>{t('followUpShort')}</dt><dd>{d.day.followUpSales}</dd></div></>}{d.hasTasks && <div><dt>{t('tasksFinished')}</dt><dd>{d.day.tasks}</dd></div>}</dl></section>}
+      {(d.hasCustomers || d.hasTasks) && <section className="card flush workbox day-box"><header><h2>{t(mine ? 'myDay' : 'teamDay')}</h2></header><dl>{d.hasCustomers && <><div><dt>{t('inquiries')}</dt><dd>{d.day.customers}</dd></div><div><dt>{t('bought')}</dt><dd>{d.day.bought}</dd></div><div><dt>{t('followUpShort')}</dt><dd>{d.day.followUpSales}</dd></div></>}{d.hasTasks && <div><dt>{t('tasksFinished')}</dt><dd>{d.day.tasks}</dd></div>}</dl></section>}
       <Box title={t('comingNext')} count={next.length}>{next.length ? <Lines list={next.map(l => ({ ...l, act: undefined }))} few={5} /> : <p className="quiet">{t('nothingNext')}</p>}</Box>
       {(d.hasTasks || d.hasRepairs || d.hasOrders) && <Box title={t('waitingFor')} count={waiting.length}>{waiting.length ? <Lines list={waiting} few={5} /> : <p className="quiet">{t('nothingWaiting')}</p>}</Box>}
     </div></div>}

@@ -4,6 +4,7 @@ import { api, type Item, type Karigar, type Me, type Person, type Repair, type R
 import { addDays, day, dayOf, money, time, today, when } from '../time.ts';
 import { Btn, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
+import { CustomerPick } from '../customer.tsx';
 import { Area, Buttons, Drawer, PhotoPicker, Photos, Sort, Status, Switch, branchesOf, post, showProblem, useLive, usePeople, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
@@ -63,23 +64,22 @@ export function Repairs({ me, place }: { me: Me; place: Place }) {
 
 /* ---------- Receive an item, or correct its details ---------- */
 function RepairForm({ me, place, repair: r, onClose, onDone }: { me: Me; place: Place; repair?: Full; onClose: () => void; onDone: (id: string) => Promise<unknown> }) {
-  const say = useToast(), { busy, error, save } = useSave(), [tried, setTried] = useState(false), places = branchesOf(me, place, 'repairs'), [branch, setBranch] = useState(r?.branch ?? places[0]!.id), { data: people = [] } = usePeople({ company: place.company, branch }, 'repairs');
-  const [start] = useState(() => ({ photos: [] as string[], name: r?.name ?? '', mobile: r?.mobile ?? '', item: r?.item as Item | undefined, itemNote: r?.itemNote ?? '', work: r?.work ?? [] as Work[], workNote: r?.workNote ?? '', weight: r ? r.weight.toFixed(3) : '', promisedOn: r?.promisedOn ?? '', userId: r?.who.id ?? me.user.id }));
+  const say = useToast(), { busy, error, save } = useSave(), [tried, setTried] = useState(false), [adding, setAdding] = useState(false), places = branchesOf(me, place, 'repairs'), [branch, setBranch] = useState(r?.branch ?? places[0]!.id), { data: people = [] } = usePeople({ company: place.company, branch }, 'repairs');
+  const [start] = useState(() => ({ photos: [] as string[], customer: r?.customer ?? null, item: r?.item as Item | undefined, itemNote: r?.itemNote ?? '', work: r?.work ?? [] as Work[], workNote: r?.workNote ?? '', weight: r ? r.weight.toFixed(3) : '', promisedOn: r?.promisedOn ?? '', userId: r?.who.id ?? me.user.id }));
   const [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change })), otherWork = f.work.includes('other');
-  const problems = { photos: !r && !f.photos.length, name: !f.name.trim(), mobile: !/^\d{10}$/.test(f.mobile), item: !f.item, itemNote: f.item === 'other' && !f.itemNote.trim(), work: !f.work.length, workNote: otherWork && !f.workNote.trim(), weight: !okWeight(f.weight), promisedOn: !f.promisedOn };
+  const problems = { photos: !r && !f.photos.length, customer: !f.customer || adding, item: !f.item, itemNote: f.item === 'other' && !f.itemNote.trim(), work: !f.work.length, workNote: otherWork && !f.workNote.trim(), weight: !okWeight(f.weight), promisedOn: !f.promisedOn };
   const bad = (k: keyof typeof problems, key: Key) => tried && problems[k] ? t(key) : undefined;
   const submit = () => { setTried(true); if (Object.values(problems).some(Boolean)) return void showProblem(); void save(async () => {
-    const { photos, weight, ...rest } = f, body = { ...rest, weight: Number(weight) };
+    const { photos, weight, customer, ...rest } = f, body = { ...rest, customerId: customer!.id, weight: Number(weight) };
     if (r) { await api('PUT', '/repairs/' + r.id, body); await onDone(r.id); say('saved'); onClose(); }
     else { const { id } = await post<{ id: string }>('/repairs', { ...body, photos, company: place.company, branch }); onClose(); say('repairSaved'); await onDone(id); }
   }); };
   // The person who follows it is always in the list, even when they work somewhere else now.
   const choices: Person[] = [me.user, ...(r ? [r.who] : []), ...people].filter((p, i, all) => all.findIndex(x => x.id === p.id) === i);
-  return <Drawer title={r ? t('editRepair', { n: r.number }) : t('newRepair')} dirty={JSON.stringify(f) !== JSON.stringify(start) && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
+  return <Drawer title={r ? t('editRepair', { n: r.number }) : t('newRepair')} dirty={(adding || JSON.stringify(f) !== JSON.stringify(start)) && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
     {!r && <PhotoPicker label={t('itemPhoto')} ids={f.photos} onChange={photos => set({ photos })} error={bad('photos', 'need_item_photo')} />}
     {places.length > 1 && !r && <div className="field"><b>{t('branch')}</b><Pick bare label={t('branch')} value={branch} onChange={b => { setBranch(b); set({ userId: me.user.id }); }} options={places.map(b => ({ value: b.id, label: b.name, icon: 'pin' as const }))} /></div>}
-    <div className="two"><Field label={t('customerName')} value={f.name} onChange={e => set({ name: e.target.value })} error={bad('name', 'required')} maxLength={80} autoComplete="off" />
-      <Field label={t('mobile')} value={f.mobile} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} error={bad('mobile', 'mobileRule')} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" /></div>
+    <CustomerPick called me={me} company={place.company} branch={branch} label={t('customer')} value={f.customer} onChange={customer => set({ customer })} onAdding={setAdding} error={bad('customer', adding ? 'addFirst' : 'chooseCustomer')} />
     <Buttons<Item> label={t('item')} options={ITEMS.map(value => ({ value, label: t(`item.${value}`) }))} value={f.item ? [f.item] : []} onChange={([item]) => set({ item })} error={bad('item', 'chooseOne')} />
     <Field label={t(f.item === 'other' ? 'whichItem' : 'itemDetails')} value={f.itemNote} onChange={e => set({ itemNote: e.target.value })} placeholder={t('itemDetailsHint')} error={bad('itemNote', 'required')} maxLength={120} autoComplete="off" />
     <Buttons<Work> many label={t('workNeeded')} options={WORKS.map(value => ({ value, label: t(`work.${value}`) }))} value={f.work} onChange={work => set({ work })} error={bad('work', 'chooseWork')} />

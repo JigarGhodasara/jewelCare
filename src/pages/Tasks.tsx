@@ -5,7 +5,7 @@ import { Avatar, Btn, Choice, Confirm, ErrorNote, Field, Icon, Pick, Waiting, on
 import { DateField } from '../calendar.tsx';
 import { Area, Buttons, Drawer, History, PhotoPicker, Photos, Sort, Status, showProblem, Switch, branchesOf, post, useLive, usePeople, where, type Step, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
-import { CallById } from './Customers.tsx';
+import { CallById } from './Inquiries.tsx';
 import type { Place } from './Entry.tsx';
 
 type View = 'open' | 'late' | 'check' | 'done'; type SortKey = 'due' | 'title' | 'who';

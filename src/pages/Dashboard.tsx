@@ -4,7 +4,7 @@ import { longDay, today, when } from '../time.ts';
 import { Avatar, Btn, Icon, Waiting, useLoad } from '../ui.tsx';
 import { DayPick, Sort, Status, useLive, where, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
-import { CallDrawer, Calls } from './Customers.tsx';
+import { CallDrawer, Calls } from './Inquiries.tsx';
 import type { Place } from './Entry.tsx';
 import { OrderDrawer } from './Orders.tsx';
 import { RepairDrawer } from './Repairs.tsx';
@@ -25,8 +25,8 @@ function Hours({ rows }: { rows: Board['hours'] }) {
   return <div className="hours"><div className="keys"><h3>{t('byHour')}</h3><span>{RESULTS.map(r => <small key={r}><i className={r} />{t(r)}</small>)}</span><button type="button" className="link" onClick={() => setTable(!table)}>{t(table ? 'showChart' : 'showTable')}</button></div>
     {table ? <table className="plain"><thead><tr><th>{t('hour')}</th>{RESULTS.map(r => <th key={r}>{t(r)}</th>)}<th>{t('all')}</th></tr></thead><tbody>{rows.map(r => <tr key={r.hour}><td>{hourWord(r.hour)}</td><td>{r.bought}</td><td>{r.not}</td><td>{r.open}</td><td>{r.all}</td></tr>)}</tbody></table>
       : <div className="plot"><div className="grid" aria-hidden="true">{[3, 2, 1, 0].map(n => <span key={n} style={{ bottom: `${n / 3 * 100}%` }}>{n * step}</span>)}</div>
-        {rows.map((r, i) => <div className="col" key={r.hour} tabIndex={0} role="img" aria-label={`${hourWord(r.hour)}: ${t(r.all === 1 ? 'oneCustomer' : 'manyCustomers', { n: r.all })}, ${RESULTS.map(k => `${r[k]} ${t(k)}`).join(', ')}`}><div className="stack">{(['open', 'not', 'bought'] as const).map(k => r[k] > 0 && <i key={k} className={k} style={{ height: `${r[k] / top * 100}%` }} />)}</div><small>{i % Math.ceil(rows.length / 11) === 0 && hourWord(r.hour)}</small>
-          <div className="tip" aria-hidden="true"><b>{t(r.all === 1 ? 'oneCustomer' : 'manyCustomers', { n: r.all })}</b>{RESULTS.map(k => <span key={k}><i className={k} /><b>{r[k]}</b>{t(k)}</span>)}</div></div>)}</div>}</div>;
+        {rows.map((r, i) => <div className="col" key={r.hour} tabIndex={0} role="img" aria-label={`${hourWord(r.hour)}: ${t(r.all === 1 ? 'oneInquiry' : 'manyInquiries', { n: r.all })}, ${RESULTS.map(k => `${r[k]} ${t(k)}`).join(', ')}`}><div className="stack">{(['open', 'not', 'bought'] as const).map(k => r[k] > 0 && <i key={k} className={k} style={{ height: `${r[k] / top * 100}%` }} />)}</div><small>{i % Math.ceil(rows.length / 11) === 0 && hourWord(r.hour)}</small>
+          <div className="tip" aria-hidden="true"><b>{t(r.all === 1 ? 'oneInquiry' : 'manyInquiries', { n: r.all })}</b>{RESULTS.map(k => <span key={k}><i className={k} /><b>{r[k]}</b>{t(k)}</span>)}</div></div>)}</div>}</div>;
 }
 
 /** Why customers did not buy, as bars. */
@@ -39,8 +39,8 @@ export function Team({ list, customers, tasks, full }: { list: Row[]; customers:
   // Fewer than 10 finished visits is too few to compare, so that person always stays below the others.
   const rows = [...list].sort((a, b) => sort === 'rate' && (a.finished < 10) !== (b.finished < 10) ? (a.finished < 10 ? 1 : -1) : (sort === 'name' ? a.name.localeCompare(b.name) : Number(value(a)) - Number(value(b))) * (down ? -1 : 1) || a.name.localeCompare(b.name));
   const head = (k: SortKey, label: Key) => <Sort k={k} now={sort} down={down} onSort={k => setSort([k, sort === k ? !down : k !== 'name'])}>{t(label)}</Sort>;
-  return <table className="team list"><thead><tr>{head('name', 'employee')}{customers && <>{head('all', 'customers')}{head('bought', 'bought')}{head('not', 'not')}{head('rate', 'conversion')}{full && <><th scope="col">{t('mainReason')}</th>{head('followUpSales', 'laterSales')}</>}</>}{tasks && head('onTime', 'tasksOnTime')}</tr></thead>
-    <tbody>{rows.map(r => <tr key={r.id}><td><Avatar name={r.name} /><b>{r.name}</b></td>{customers && <><td data-l={t('customers')}>{r.all}{r.open > 0 && <small>{t('stillOpenN', { n: r.open })}</small>}</td><td data-l={t('bought')}>{r.bought}</td><td data-l={t('not')}>{r.not}</td>
+  return <table className="team list"><thead><tr>{head('name', 'employee')}{customers && <>{head('all', 'inquiries')}{head('bought', 'bought')}{head('not', 'not')}{head('rate', 'conversion')}{full && <><th scope="col">{t('mainReason')}</th>{head('followUpSales', 'laterSales')}</>}</>}{tasks && head('onTime', 'tasksOnTime')}</tr></thead>
+    <tbody>{rows.map(r => <tr key={r.id}><td><Avatar name={r.name} /><b>{r.name}</b></td>{customers && <><td data-l={t('inquiries')}>{r.all}{r.open > 0 && <small>{t('stillOpenN', { n: r.open })}</small>}</td><td data-l={t('bought')}>{r.bought}</td><td data-l={t('not')}>{r.not}</td>
       <td data-l={t('conversion')}>{r.rate === null ? '-' : <><span className="rate"><b>{r.rate}%</b><i><u style={{ width: r.rate + '%' }} /></i></span><small>{r.finished < 10 ? t('notRanked') : t('xOfY', { n: r.bought, all: r.finished })}</small></>}</td>{full && <><td data-l={t('mainReason')}>{r.reason ? t(`reason.${r.reason}`) : '-'}</td><td data-l={t('laterSales')}>{r.followUpSales}</td></>}</>}{tasks && <td data-l={t('tasksOnTime')}>{r.tasks ? t('xOfY', { n: r.onTime, all: r.tasks }) : '-'}</td>}</tr>)}</tbody></table>;
 }
 
@@ -48,7 +48,7 @@ export function Dashboard({ me, place }: { me: Me; place: Place }) {
   const [on, setOn] = useState(today), { data: d, error, reload } = useLoad<Board>(`/dashboard?${where(place)}&day=${on}`), company = me.companies.find(c => c.id === place.company)!, hasCustomers = hasModule(company, place.branch, 'customers');
   const [task, setTask] = useState<string>(), [repair, setRepair] = useState<string>(), [order, setOrder] = useState<string>(), [assign, setAssign] = useState(false), [version, setVersion] = useState(0), refresh = useMemo(() => async () => { setVersion(v => v + 1); await reload(); }, [reload]); useLive(refresh);
   const c = d?.count, change = d && c!.rate !== null && d.before.rate !== null ? c!.rate - d.before.rate : null, short = on === today() ? 'today' : undefined;
-  return <div className="dash"><div className="lead-row"><div><h2>{!d ? longDay(on) : !d.hasCustomers ? longDay(on) : c!.all ? t('boughtOf', { n: c!.bought, all: c!.all }) + (short ? ' today' : '') : t(short ? 'noCustomersToday' : 'noDay')}</h2>{d?.hasCustomers && <p>{longDay(on)}{d.followUpSales > 0 && `. ${t('followUpSales', { n: d.followUpSales })}`}</p>}</div>
+  return <div className="dash"><div className="lead-row"><div><h2>{!d ? longDay(on) : !d.hasCustomers ? longDay(on) : c!.all ? t('boughtOf', { n: c!.bought, all: c!.all }) + (short ? ' today' : '') : t(short ? 'noInquiriesToday' : 'noDay')}</h2>{d?.hasCustomers && <p>{longDay(on)}{d.followUpSales > 0 && `. ${t('followUpSales', { n: d.followUpSales })}`}</p>}</div>
       <div className="actions"><DayPick value={on} onChange={setOn} />{hasModule(company, place.branch, 'tasks') && <WorkBtn me={me} place={place} module="tasks" kind="main" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}</div></div>
     {!d || !c ? <Waiting error={error} retry={reload} /> : <div className={`board${d.hasCustomers ? '' : ' few'}`}>
       {d.hasCustomers && <section className="panel sales"><div className="figures"><div className="hero"><span>{t('conversion')}</span><b>{c.rate === null ? '-' : c.rate + '%'}</b><p>{c.rate === null ? t('nothingFinished') : t('ofFinished', { n: c.bought, all: c.finished })}{change !== null && `, ${change ? t(change > 0 ? 'above' : 'below', { n: Math.abs(change) }) : t('same')}`}</p></div>
@@ -62,7 +62,7 @@ export function Dashboard({ me, place }: { me: Me; place: Place }) {
     {task && <TaskDrawer key={task} id={task} me={me} place={place} onClose={() => setTask(undefined)} onChanged={refresh} />}
     {assign && <TaskForm me={me} place={place} onClose={() => setAssign(false)} onDone={refresh} />}</div>;
 }
-/** Follow-up calls, the same list as on the Customers page. */
+/** Follow-up calls, the same list as on the Inquiries page. */
 function DueCalls({ place, version, onChanged }: { place: Place; version: number; onChanged: () => Promise<unknown> }) {
   const list = useLoad<Call[]>(`/calls?${where(place)}`), [call, setCall] = useState<Call>(), { reload } = list; useEffect(() => { if (version) void reload(); }, [version, reload]);
   return <div className="half calls"><Calls list={list.data} error={list.error} retry={list.reload} team onOpen={setCall} />{call && <CallDrawer call={call} onClose={() => setCall(undefined)} onChanged={onChanged} />}</div>;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AREAS, EDITABLE_ROLES, RIGHTS, api, type Area, type EditableRole, type Me, type Right, type RightsMap, type RoleRights, type StaffDetail, type StaffItem, type StaffList, type StaffPlace, type StaffRole } from '../api.ts';
-import { t } from '../words.ts';
+import { areaWord, t } from '../words.ts';
 import { Avatar, Btn, Choice, Confirm, ErrorNote, Field, Icon, Pick, Tag, Waiting, onSubmit, useLoad, useSave, useToast, useUnsaved, unsaved } from '../ui.tsx';
 import { viewOnly } from '../work.tsx';
 import type { Place } from './Entry.tsx';
@@ -29,9 +29,9 @@ function RightsTable({ rights, base, onChange }: { rights: RightsMap; base?: Rig
   };
   return <table className="matrix"><thead><tr><th scope="col">{t('module')}</th><th scope="col">{t('access')}</th>{RIGHTS.map(r => <th scope="col" key={r}>{t(r)}</th>)}</tr></thead><tbody>
     {AREAS.map(a => { const level = levelsFor(a).find(l => sameFor(a, LEVELS[l], rights[a])) ?? 'levelCustom', special = base && !sameFor(a, base[a], rights[a]); return <tr key={a}>
-      <th scope="row"><span className="module"><i className="tile"><Icon name={a} /></i><span><b>{t(a)}</b><small>{special ? <Tag kind="gold">{t('specialRights')}</Tag> : t(`${a}Info`)}</small></span></span></th>
-      <td><Pick<Level> bare label={`${t(a)}: ${t('access')}`} value={level} options={[...levelsFor(a).map((value: Level) => ({ value, label: t(value), help: t(`${value}Help`) })), ...(level === 'levelCustom' ? [{ value: level as Level, label: t(level), help: t('levelCustomHelp') }] : [])]} onChange={l => { if (l !== 'levelCustom') onChange({ ...rights, [a]: LEVELS[l] }); }} /></td>
-      {RIGHTS.map(r => { const on = rights[a].includes(r); return <td key={r} data-l={t(r)} className={USED[a].includes(r) ? '' : 'none'}>{USED[a].includes(r) && <label className={base && base[a].includes(r) !== on ? 'box differs' : 'box'}><input type="checkbox" checked={on} onChange={e => toggle(a, r, e.target.checked)} aria-label={`${t(a)}: ${t(r)}`} /></label>}</td>; })}</tr>; })}</tbody></table>;
+      <th scope="row"><span className="module"><i className="tile"><Icon name={areaWord(a)} /></i><span><b>{t(areaWord(a))}</b><small>{special ? <Tag kind="gold">{t('specialRights')}</Tag> : t(`${areaWord(a)}Info`)}</small></span></span></th>
+      <td><Pick<Level> bare label={`${t(areaWord(a))}: ${t('access')}`} value={level} options={[...levelsFor(a).map((value: Level) => ({ value, label: t(value), help: t(`${value}Help`) })), ...(level === 'levelCustom' ? [{ value: level as Level, label: t(level), help: t('levelCustomHelp') }] : [])]} onChange={l => { if (l !== 'levelCustom') onChange({ ...rights, [a]: LEVELS[l] }); }} /></td>
+      {RIGHTS.map(r => { const on = rights[a].includes(r); return <td key={r} data-l={t(r)} className={USED[a].includes(r) ? '' : 'none'}>{USED[a].includes(r) && <label className={base && base[a].includes(r) !== on ? 'box differs' : 'box'}><input type="checkbox" checked={on} onChange={e => toggle(a, r, e.target.checked)} aria-label={`${t(areaWord(a))}: ${t(r)}`} /></label>}</td>; })}</tr>; })}</tbody></table>;
 }
 /** Save works only when something has changed. */
 function SaveRow({ changed, busy, onDiscard }: { changed: boolean; busy: boolean; onDiscard: () => void }) {
