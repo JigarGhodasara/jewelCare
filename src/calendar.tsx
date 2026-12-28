@@ -9,11 +9,12 @@ const WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const show = (d: string) => d && d.split('-').reverse().join('/');
 const two = (n: number) => String(n).padStart(2, '0');
 /** Reads 24/12/2026, 24-12-26, 24.12.2026 or 24122026. Returns undefined when it is not a real day. */
-function read(text: string, finished: boolean) {
+function read(text: string, finished: boolean, min = '2000', max = '9999') {
   const m = /^\s*(\d{1,2})\D(\d{1,2})\D(\d{4}|\d{2})\s*$/.exec(text) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(text.trim());
   if (!m || (m[3]!.length === 2 && !finished)) return;
-  const day = `${m[3]!.length === 2 ? '20' + m[3] : m[3]}-${two(+m[2]!)}-${two(+m[1]!)}`, real = new Date(day + 'T00:00:00Z');
-  return +day.slice(0, 4) >= 2000 && !isNaN(+real) && real.toISOString().slice(0, 10) === day ? day : undefined;
+  // A birthday typed as 12/04/85 is in 1985, because 2085 is still to come.
+  const rest = `-${two(+m[2]!)}-${two(+m[1]!)}`, day = m[3]!.length === 4 ? m[3] + rest : (min < '2000' && '20' + m[3] + rest > max ? '19' : '20') + m[3] + rest, real = new Date(day + 'T00:00:00Z');
+  return day.slice(0, 4) >= min.slice(0, 4) && !isNaN(+real) && real.toISOString().slice(0, 10) === day ? day : undefined;
 }
 const addMonths = (day: string, n: number) => {
   const first = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1 + n, 1)), last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
@@ -24,7 +25,7 @@ export function DateBox({ id, label, value, onChange, min, max, invalid, describ
   const now = today(), fits = (d: string) => (!min || d >= min) && (!max || d <= max), near = (d: string) => min && d < min ? min : max && d > max ? max : d;
   const [open, setOpen] = useState(false), [draft, setDraft] = useState<string>(), [at, setAt] = useState(value || near(now)), [months, setMonths] = useState(false);
   const box = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), pop = useRef<HTMLDivElement>(null), move = useRef(false), own = useId();
-  const typed = draft === undefined ? undefined : read(draft, true), wrong = draft !== undefined && draft.length >= 8 && (!typed || !fits(typed));
+  const typed = draft === undefined ? undefined : read(draft, true, min && min < '2000' ? min : undefined, max), wrong = draft !== undefined && draft.length >= 8 && (!typed || !fits(typed));
   const start = () => { if (open || disabled) return; setAt(value || near(now)); setMonths(false); setOpen(true); };
   const close = () => { setOpen(false); setDraft(undefined); };
   const choose = (d: string) => { if (d !== value) onChange(d); close(); input.current?.focus({ preventScroll: true }); };
@@ -34,7 +35,7 @@ export function DateBox({ id, label, value, onChange, min, max, invalid, describ
     let next = text.replace(/[^\d/.\- ]/g, '').replace(/[.\- ]/g, '/').slice(0, 10).replace(/^(\d{2})(\d{2})(\d{4})$/, '$1/$2/$3');
     if (next.length > (draft ?? show(value)).length && /^(\d{2}|\d{1,2}\/\d{2})$/.test(next)) next += '/';
     setDraft(next); setMonths(false); if (!open) setOpen(true);
-    const d = read(next, false); if (d) { setAt(near(d)); if (fits(d) && d !== value) onChange(d); }
+    const d = read(next, false, min && min < '2000' ? min : undefined, max); if (d) { setAt(near(d)); if (fits(d) && d !== value) onChange(d); }
   };
 
   // The calendar sits above everything else, centred under its box, and always inside the window.

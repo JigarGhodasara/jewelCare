@@ -7,7 +7,7 @@ import { Btn, Confirm, Icon, unsaved, useLoad, useUnsaved } from './ui.tsx';
 import { t, type Key } from './words.ts';
 import './work.css';
 
-/* Parts shared by Customers, Tasks and the Dashboard. */
+/* Parts shared by Inquiries, Tasks and the Dashboard. */
 export const where = (p: Place) => `company=${p.company}&branch=${p.branch}`;
 /** The open branches that have this module, for forms that ask which branch. */
 export const branchesOf = (me: Me, p: Place, module: Module) => me.companies.find(c => c.id === p.company)!.branches.filter(b => (p.branch === 'all' || b.id === p.branch) && b.modules.includes(module) && !b.ended);

@@ -24,12 +24,14 @@ export interface StaffDetail { id: string; name: string; username: string; mobil
 export type RoleRights = Record<EditableRole, { scope: 'own' | 'team'; rights: RightsMap }>;
 
 export interface Person { id: string; name: string }
+/** A customer of the Customer Master. Old walk-ins may have only a name or only a mobile. */
+export interface Chosen { id: string; name: string | null; mobile: string | null }
 export type Result = 'open' | 'bought' | 'not';
 export type Reason = 'price' | 'design' | 'size' | 'stock' | 'looking' | 'back' | 'other';
 export type Item = 'ring' | 'necklace' | 'earrings' | 'bangles' | 'chain' | 'mangalsutra' | 'pendant' | 'other';
 export interface Visit {
   id: string; branch: string; who: Person; helper: Person | null; startedAt: string; closedAt: string | null; result: Result; reason: Reason | null; reasonNote: string | null; tagNo: string | null; billNo: string | null; amount: number | null;
-  items: Item[]; name: string | null; mobile: string | null; call: { id: string; on: string; outcome: 'bought' | 'not_interested' | null } | null; canEdit: boolean; canRemove: boolean;
+  items: Item[]; customer: Chosen | null; name: string | null; mobile: string | null; call: { id: string; on: string; outcome: 'bought' | 'not_interested' | null } | null; canEdit: boolean; canRemove: boolean;
 }
 export interface Call { id: string; on: string; visit: string; visitedAt: string; name: string | null; mobile: string | null; note: string | null; who: Person; items: Item[]; canDo: boolean }
 export type Priority = 'normal' | 'high' | 'urgent';
@@ -42,7 +44,7 @@ export interface Task {
 export type Work = 'polish' | 'resize' | 'tighten' | 'join' | 'clean' | 'other';
 export type RepairStage = 'give' | 'karigar' | 'check' | 'call' | 'deliver' | 'delivered' | 'cancelled';
 export interface Repair {
-  id: string; number: string; branch: string; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
+  id: string; number: string; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
   karigar: { id: string; name: string; mobile: string | null } | null; karigarDue: string | null; callOn: string | null; amount: number | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
   can: Record<'give' | 'back' | 'check' | 'call' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
@@ -52,7 +54,7 @@ export type Purity = '22K' | '18K' | '14K' | 'silver' | 'other';
 export type OrderStage = 'send' | 'maker' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'delivered' | 'cancelled';
 export type MakerKind = 'karigar' | 'supplier';
 export interface Order {
-  id: string; number: string; branch: string; name: string; mobile: string; item: Item; itemNote: string | null; purity: Purity; purityNote: string | null; size: string | null; details: string | null; weight: number; weightMade: number | null; deliverOn: string; advance: number | null; stage: OrderStage; who: Person;
+  id: string; number: string; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; purity: Purity; purityNote: string | null; size: string | null; details: string | null; weight: number; weightMade: number | null; deliverOn: string; advance: number | null; stage: OrderStage; who: Person;
   maker: { id: string; kind: MakerKind; name: string; mobile: string | null } | null; makerDue: string | null; billNo: string | null; markSent: string | null; huid: string | null; callOn: string | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
   can: Record<'send' | 'receive' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
@@ -61,8 +63,8 @@ export interface Maker { id: string; kind: MakerKind; name: string; mobile: stri
 
 /** The code is a key in words.ts, so every error has a clear message. */
 export class ApiError extends Error {
-  code: string; status: number;
-  constructor(code: string, status: number) { super(code); this.code = code; this.status = status; }
+  code: string; status: number; /** What else the server said, such as who already has this mobile number. */ data: unknown;
+  constructor(code: string, status: number, data?: unknown) { super(code); this.code = code; this.status = status; this.data = data; }
 }
 /** A branch where all logins are in use. lost: this person had a login there, and it was taken after a long pause. */
 export interface Full { branch: string; limit: number; people: string[]; lost: boolean }
@@ -88,7 +90,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: str
   if (!res.ok) {
     if (data.error === 'login' || data.error === 'idle' || data.error === 'owner_out' || data.error === 'change_password') onSignedOut(data.error);
     if (data.error === 'logins_full') onFull({ branch: data.branch, limit: data.limit, people: data.people, lost: path !== '/login' && path !== '/enter' });
-    throw new ApiError(data.error ?? 'server', res.status);
+    throw new ApiError(data.error ?? 'server', res.status, data);
   }
   return data as T;
 }
