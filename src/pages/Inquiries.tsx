@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type Call, type Chosen, type Item, type Me, type Person, type Reason, type Result, type Visit } from '../api.ts';
+import { api, type Call, type Chosen, type Item, type Me, type Person, type Reason, type Result, type Shown, type Visit } from '../api.ts';
 import { addDays, day, dayOf, longDay, money, time, today, when } from '../time.ts';
 import { Avatar, Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
 import { CustomerPick } from '../customer.tsx';
+import { ProductPick } from '../product.tsx';
 import { Buttons, DayPick, Drawer, History, PhotoPicker, Photos, Sort, Status, showProblem, branchesOf, post, useLive, usePeople, where, WorkBtn, type Step, type Tone } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 
-const ITEMS: Item[] = ['ring', 'necklace', 'earrings', 'bangles', 'chain', 'mangalsutra', 'pendant', 'other'], REASONS: Reason[] = ['price', 'design', 'size', 'stock', 'looking', 'back', 'other'];
+const REASONS: Reason[] = ['price', 'design', 'size', 'stock', 'looking', 'back', 'other'];
 export const RESULT_TONE: Record<Result, Tone> = { bought: 'good', not: 'plain', open: 'due' };
-export const itemWords = (items: Item[]) => items.map(i => t(`item.${i}`)).join(', ');
+/** What was shown: products of the list, or in old inquiries only the kind of item. */
+export const itemWords = (v: { items: Item[]; products: Shown[] }) => [...v.items.map(i => t(`item.${i}`)), ...v.products.map(p => `${p.name} ${p.purity} ${p.category}`)].join(', ');
+/** In the list each product has its own line, and only the first few are written. */
+function ShownList({ v }: { v: Visit }) {
+  if (!v.products.length) return <>{itemWords(v) || NONE}</>;
+  const few = v.products.length > 3 ? 2 : 3; return <span className="prodlines" title={itemWords(v)}>{v.items.length > 0 && <span>{itemWords({ ...v, products: [] })}</span>}{v.products.slice(0, few).map(p => <span key={p.id}>{p.name} <small>{p.purity} {p.category}</small></span>)}{v.products.length > few && <small>{t('andMore', { n: v.products.length - few })}</small>}</span>;
+}
 export const dueTone = (on: string): Tone => on < today() ? 'late' : on === today() ? 'due' : 'plain';
 /** The list shows the amount in its own column, so the details hold only the bill number, or the reason and the next step. */
 /** Shown in a column that has no value. */
@@ -26,7 +33,7 @@ export function NewInquiry({ me, place, onSaved }: { me: Me; place: Place; onSav
 }
 /** A new inquiry, also for a customer who is already chosen. */
 export function InquiryForm({ me, place, customer, onClose, onSaved }: { me: Me; place: Place; customer: Chosen | null; onClose: () => void; onSaved: () => Promise<unknown> }) {
-  const [draft] = useState<Full>(() => ({ id: '', branch: branchesOf(me, place, 'customers')[0]!.id, who: me.user, helper: null, startedAt: new Date().toISOString(), closedAt: null, result: 'open', reason: null, reasonNote: null, tagNo: null, billNo: null, amount: null, items: [], customer, name: customer?.name ?? null, mobile: customer?.mobile ?? null, call: null, canEdit: true, canRemove: false, photos: [], history: [] }));
+  const [draft] = useState<Full>(() => ({ id: '', branch: branchesOf(me, place, 'customers')[0]!.id, who: me.user, helper: null, startedAt: new Date().toISOString(), closedAt: null, result: 'open', reason: null, reasonNote: null, tagNo: null, billNo: null, amount: null, items: [], products: [], customer, name: customer?.name ?? null, mobile: customer?.mobile ?? null, call: null, canEdit: true, canRemove: false, photos: [], history: [] }));
   return <VisitForm v={draft} me={me} place={place} onClose={onClose} onChanged={onSaved} />;
 }
 /** The Owner and an Admin can add an inquiry that someone else attends. For everyone else it is always themselves. */
@@ -44,7 +51,7 @@ export function Inquiries({ me, place }: { me: Me; place: Place }) {
   const [visit, setVisit] = useState<string>(), [call, setCall] = useState<Call>();
   const refresh = useMemo(() => async () => { await Promise.all([reload(), calls.reload()]); }, [reload, calls.reload]); useLive(refresh);
   const people = useMemo(() => [...new Map((data ?? []).map(v => [v.who.id, v.who])).values()].sort((a, b) => a.name.localeCompare(b.name)), [data]), team = me.scope === 'team';
-  const words = find.trim().toLowerCase(), some = (data ?? []).filter(v => (!who || v.who.id === who) && [v.name, v.mobile, v.billNo, v.tagNo, itemWords(v.items)].join(' ').toLowerCase().includes(words)), n = (r: Result) => some.filter(v => v.result === r).length;
+  const words = find.trim().toLowerCase(), some = (data ?? []).filter(v => (!who || v.who.id === who) && [v.name, v.mobile, v.billNo, v.tagNo, itemWords(v)].join(' ').toLowerCase().includes(words)), n = (r: Result) => some.filter(v => v.result === r).length;
   const key = (v: Visit) => sort[0] === 'time' ? v.startedAt : sort[0] === 'who' ? v.who.name : (v.name ?? '').toLowerCase() || '\uffff';
   const rows = some.filter(v => !result || v.result === result).sort((a, b) => key(a).localeCompare(key(b)) * (sort[1] ? -1 : 1)), head = (k: SortKey, label: Key) => <Sort k={k} now={sort[0]} down={sort[1]} onSort={(k, d) => setSort([k, d])}>{t(label)}</Sort>;
   const all = data?.length ?? 0, open = (data ?? []).filter(v => v.result === 'open').length;
@@ -58,7 +65,7 @@ export function Inquiries({ me, place }: { me: Me; place: Place }) {
         {!rows.length ? <div className="none-yet"><i className="tile"><Icon name="inquiries" /></i><h3>{t(all ? 'noVisitsMatch' : 'noVisits')}</h3>{!all && on === today() && <p>{t('noVisitsHelp')}</p>}</div>
           : <table className="list"><thead><tr>{head('time', 'time')}{head('name', 'customer')}<th scope="col">{t('shown')}</th><th scope="col">{t('result')}</th><th scope="col">{t('details')}</th><th scope="col" className="sum">{t('amountRs')}</th>{team && head('who', 'employee')}</tr></thead><tbody>
             {rows.slice(0, most).map(v => { const [main, next] = detailOf(v); return <tr key={v.id}><th scope="row" className="at"><button type="button" className="open-row time" onClick={() => setVisit(v.id)}>{time(v.startedAt)}</button></th>
-              <td className="cust">{v.name || v.mobile ? <><b>{v.name ?? v.mobile}</b>{v.name && v.mobile && <small>{v.mobile}</small>}</> : <span className="faint">{t('walkIn')}</span>}</td><td className="what">{itemWords(v.items) || NONE}</td>
+              <td className="cust">{v.name || v.mobile ? <><b>{v.name ?? v.mobile}</b>{v.name && v.mobile && <small>{v.mobile}</small>}</> : <span className="faint">{t('walkIn')}</span>}</td><td className="what"><ShownList v={v} /></td>
               <td className="stat"><Status tone={RESULT_TONE[v.result]}>{t(v.result)}</Status></td><td className="why">{v.result === 'open' ? !v.canEdit ? NONE : <span className="next">{t('finishVisit')}<Icon name="arrow" /></span> : <>{main || (next ? null : NONE)}{next && <small>{next}</small>}{v.amount !== null && <small className="amt">{money(v.amount)}</small>}</>}</td>
               <td className="sum">{v.amount !== null ? money(v.amount) : NONE}</td>{team && <td className="by">{v.who.name}{v.helper && <small>{t('withHelper', { name: v.helper.name })}</small>}</td>}</tr>; })}</tbody></table>}
         {rows.length > most && <div className="morerow"><span className="help">{t('showing', { n: most, all: rows.length })}</span><Btn onClick={() => setMost(most + 50)}>{t('showMore')}</Btn></div>}</section>}
@@ -69,12 +76,12 @@ export function Inquiries({ me, place }: { me: Me; place: Place }) {
 function CallRow({ list = [], team, onOpen }: { list?: Call[]; team: boolean; onOpen: (c: Call) => void }) {
   const [all, setAll] = useState(false), few = innerWidth <= 640 ? 2 : 4;
   return list.length > 0 && <section className="callrow"><header><h2>{t('callsToMake')}</h2><span className="count">{list.length}</span>{list.length > few && <button type="button" className="link" onClick={() => setAll(!all)}>{t(all ? 'showFewer' : 'showAllCalls')}</button>}</header>
-    <ul>{(all ? list : list.slice(0, few)).map(c => <li key={c.id}><button type="button" onClick={() => onOpen(c)}><i className={'tile ' + dueTone(c.on)}><Icon name="phone" /></i><span><b>{c.name ?? c.mobile}</b><small>{[itemWords(c.items), team && c.who.name].filter(Boolean).join(', ')}</small></span><Status tone={dueTone(c.on)}>{day(c.on)}</Status></button></li>)}</ul></section>;
+    <ul>{(all ? list : list.slice(0, few)).map(c => <li key={c.id}><button type="button" onClick={() => onOpen(c)}><i className={'tile ' + dueTone(c.on)}><Icon name="phone" /></i><span><b>{c.name ?? c.mobile}</b><small>{[itemWords(c), team && c.who.name].filter(Boolean).join(', ')}</small></span><Status tone={dueTone(c.on)}>{day(c.on)}</Status></button></li>)}</ul></section>;
 }
 export function Calls({ list, error, retry, team, onOpen }: { list?: Call[]; error?: string; retry: () => void; team: boolean; onOpen: (c: Call) => void }) {
   if (!list) return <Waiting error={error} retry={retry} />;
   return <section className="card sidecard"><header><h2>{t('callsToMake')}</h2>{list.length > 0 && <span className="help">{list.length}</span>}</header>{!list.length ? <p className="help">{t('noCalls')}</p>
-    : <ul>{list.map(c => <li key={c.id}><button type="button" onClick={() => onOpen(c)}><span><b>{c.name ?? c.mobile}</b><small>{[itemWords(c.items), team && c.who.name].filter(Boolean).join(', ')}</small></span><Status tone={dueTone(c.on)}>{day(c.on)}</Status></button></li>)}</ul>}</section>;
+    : <ul>{list.map(c => <li key={c.id}><button type="button" onClick={() => onOpen(c)}><span><b>{c.name ?? c.mobile}</b><small>{[itemWords(c), team && c.who.name].filter(Boolean).join(', ')}</small></span><Status tone={dueTone(c.on)}>{day(c.on)}</Status></button></li>)}</ul>}</section>;
 }
 
 type Full = Visit & { photos: string[]; history: Step[] };
@@ -87,24 +94,24 @@ export function VisitDrawer({ id, me, place, onClose, onChanged }: { id: string;
 const heading = (v: Visit) => v.name ?? (v.result === 'open' ? t('newInquiry') : t('inquiry'));
 const subline = (v: Visit) => <>{t('startedBy', { name: v.who.name, time: when(v.startedAt) })}<Status tone={RESULT_TONE[v.result]}>{t(v.result)}</Status></>;
 function VisitFacts({ v, me, onClose }: { v: Full; me: Me; onClose: () => void }) {
-  const facts: [Key, string | null | undefined][] = [['shown', itemWords(v.items)], ['name', v.name], ['mobile', v.mobile], ['reasonOrBill', outcomeOf(v)], ['helper', v.helper?.name], ['tagNo', v.tagNo]];
+  const facts: [Key, string | null | undefined][] = [['shown', itemWords(v)], ['name', v.name], ['mobile', v.mobile], ['reasonOrBill', outcomeOf(v)], ['helper', v.helper?.name], ['tagNo', v.tagNo]];
   return <Drawer title={heading(v)} sub={subline(v)} onClose={onClose}><div className="content">{dayOf(v.startedAt) !== today() && !me.companies.some(c => c.branches.some(b => b.id === v.branch && b.ended)) && me.rights.customers.includes('add') && <p className="note">{t('dayClosedNote')}</p>}<dl>{facts.map(([k, value]) => value && <div key={k}><dt>{t(k)}</dt><dd>{value}</dd></div>)}</dl>{v.photos.length > 0 && <Photos ids={v.photos} />}<History steps={v.history} /></div></Drawer>;
 }
 function VisitForm({ v, me, place, onClose, onChanged }: { v: Full; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const say = useToast(), { busy, error, save } = useSave(), [tried, setTried] = useState(false), [removing, setRemoving] = useState(false), isNew = !v.id, [at, setAt] = useState({ branch: v.branch, userId: v.who.id }), { data: people = [] } = usePeople({ company: place.company, branch: at.branch }, 'customers');
-  const [start] = useState(() => ({ items: v.items, tagNo: v.tagNo ?? '', customer: v.customer, helperId: v.helper?.id ?? '', result: v.result, reason: v.reason, reasonNote: v.reasonNote ?? '', callOn: v.call?.on ?? addDays(today(), 2), billNo: v.billNo ?? '', amount: v.amount === null ? '' : String(v.amount), photos: v.photos }));
+  const [start] = useState(() => ({ items: v.items, products: v.products, tagNo: v.tagNo ?? '', customer: v.customer, helperId: v.helper?.id ?? '', result: v.result, reason: v.reason, reasonNote: v.reasonNote ?? '', callOn: v.call?.on ?? addDays(today(), 2), billNo: v.billNo ?? '', amount: v.amount === null ? '' : String(v.amount), photos: v.photos }));
   const [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change })), changed = JSON.stringify(f) !== JSON.stringify(start), back = f.result === 'not' && f.reason === 'back';
   // Every inquiry has a customer. Only an old one that was finished without a customer may stay so.
   const problems = { customer: !f.customer && (v.result === 'open' || !!v.customer), reason: f.result === 'not' && !f.reason, note: f.result === 'not' && f.reason === 'other' && !f.reasonNote.trim(), callOn: back && !!f.customer?.mobile && !f.callOn, amount: f.result === 'bought' && !/^\d{0,10}(\.\d{0,2})?$/.test(f.amount) };
   const submit = () => {
     setTried(true); if (Object.values(problems).some(Boolean)) return void showProblem();
-    void save(async () => { const { customer, ...rest } = f, form = { ...rest, customerId: customer?.id ?? null, helperId: f.helperId || null, reason: f.result === 'not' ? f.reason : null, callOn: back && customer?.mobile ? f.callOn : null, amount: f.amount && f.amount !== '.' ? Number(f.amount) : null }; await (isNew ? post('/visits', { company: place.company, ...at, startedAt: v.startedAt, form }) : api('PUT', '/visits/' + v.id, form)); await onChanged(); say('visitSaved'); onClose(); });
+    void save(async () => { const { customer, products, ...rest } = f, form = { ...rest, products: products.map(p => p.id), customerId: customer?.id ?? null, helperId: f.helperId || null, reason: f.result === 'not' ? f.reason : null, callOn: back && customer?.mobile ? f.callOn : null, amount: f.amount && f.amount !== '.' ? Number(f.amount) : null }; await (isNew ? post('/visits', { company: place.company, ...at, startedAt: v.startedAt, form }) : api('PUT', '/visits/' + v.id, form)); await onChanged(); say('visitSaved'); onClose(); });
   };
   const remove = () => void save(async () => { try { await post(`/visits/${v.id}/remove`); await onChanged(); onClose(); } finally { setRemoving(false); } });
   return <Drawer title={isNew ? t('newInquiry') : heading(v)} sub={isNew ? time(v.startedAt) : subline(v)} dirty={changed && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
     {isNew && <Attends me={me} place={place} {...at} onChange={(branch, userId) => { setAt({ branch, userId }); set({ helperId: '' }); }} />}
     <CustomerPick me={me} company={place.company} branch={at.branch} label={t('customer')} value={f.customer} onChange={customer => set({ customer })} error={tried && problems.customer ? t('chooseCustomer') : undefined} />
-    <Buttons many label={t('whatShown')} options={ITEMS.map(value => ({ value, label: t(`item.${value}`) }))} value={f.items} onChange={items => set({ items })} />
+    <ProductPick company={place.company} label={t('whatShown')} value={f.products} onChange={products => set({ products })} old={f.items.map(i => ({ label: t(`item.${i}`), remove: () => set({ items: f.items.filter(x => x !== i) }) }))} />
     <Buttons<Result> look="two-big" label={t('didBuy')} options={[{ value: 'bought', label: t('buy') }, { value: 'not', label: t('notBuy') }]} value={[f.result]} onChange={([result]) => set({ result })} />
     {f.result === 'bought' && <div className="two"><Field label={t('billNo')} value={f.billNo} onChange={e => set({ billNo: e.target.value })} maxLength={40} autoComplete="off" /><Field label={t('amount')} value={f.amount} onChange={e => set({ amount: e.target.value.replace(/[^\d.]/g, '') })} error={tried && problems.amount ? t('invalid') : undefined} inputMode="decimal" maxLength={13} autoComplete="off" /></div>}
     {f.result === 'not' && <Buttons<Reason> look="why" label={t('whyNot')} options={REASONS.map(value => ({ value, label: t(`reason.${value}`) }))} value={f.reason ? [f.reason] : []} onChange={([reason]) => set({ reason })} error={tried && problems.reason ? t('need_reason') : undefined} />}
@@ -125,7 +132,7 @@ export function CallDrawer({ call: c, onClose, onChanged }: { call: Call; onClos
   const submit = () => { setTried(true); if (!f.outcome || f.outcome === 'later' && !f.on) return; void save(async () => { await api('PUT', '/calls/' + c.id, { ...f, on: f.outcome === 'later' ? f.on : null, amount: Number(f.amount) > 0 ? Number(f.amount) : null }); await onChanged(); say('callSaved'); onClose(); }); };
   return <Drawer title={c.name ?? c.mobile ?? t('customer')} sub={<><Status tone={dueTone(c.on)}>{t('callOn')} {day(c.on).toLowerCase()}</Status>{c.who.name}</>} dirty={!!(f.outcome || f.note) && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
     {c.mobile && <a className="callto" href={'tel:+91' + c.mobile}><Icon name="phone" />{t('callNow', { mobile: c.mobile })}</a>}
-    <dl>{c.items.length > 0 && <div><dt>{t('shown')}</dt><dd>{itemWords(c.items)}</dd></div>}<div><dt>{t('visited')}</dt><dd>{when(c.visitedAt)}</dd></div>{c.note && <div><dt>{t('lastNote')}</dt><dd>{c.note}</dd></div>}</dl>
+    <dl>{itemWords(c) && <div><dt>{t('shown')}</dt><dd>{itemWords(c)}</dd></div>}<div><dt>{t('visited')}</dt><dd>{when(c.visitedAt)}</dd></div>{c.note && <div><dt>{t('lastNote')}</dt><dd>{c.note}</dd></div>}</dl>
     {c.canDo && <><Buttons<Outcome> look="why" label={t('whatHappened')} options={[{ value: 'bought', label: t('bought') }, { value: 'not_interested', label: t('notInterested') }, { value: 'later', label: t('callLater') }]} value={f.outcome ? [f.outcome] : []} onChange={([outcome]) => set({ outcome })} error={tried && !f.outcome ? t('chooseOne') : undefined} />
       {f.outcome === 'later' && <DateField label={t('callOn')} min={today()} value={f.on} onChange={on => set({ on })} error={tried && !f.on ? t('need_date') : undefined} />}
       {f.outcome === 'bought' && <><div className="two"><Field label={t('billNo')} value={f.billNo} onChange={e => set({ billNo: e.target.value })} maxLength={40} /><Field label={t('amount')} value={f.amount} onChange={e => set({ amount: e.target.value.replace(/[^\d.]/g, '') })} inputMode="decimal" maxLength={13} /></div><p className="help">{t('saleHelp')}</p></>}

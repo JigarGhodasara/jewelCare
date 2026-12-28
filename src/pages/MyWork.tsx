@@ -42,9 +42,9 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
   };
   const sayWhen = (x: Task) => day(dayOf(x.dueAt));
   const ofVisit = (v: Visit): Line => ({ key: v.id, rank: 1, at: v.startedAt, icon: 'inquiries', tone: 'due', title: v.name ?? v.mobile ?? t('walkIn'), state: t('open'), open: () => setVisit(v.id),
-    info: [!mine && v.who.name, t('cameAt', { time: time(v.startedAt) }), itemWords(v.items)].filter(Boolean).join(', '), act: v.canEdit ? { word: 'finishVisit', go: () => setVisit(v.id) } : undefined });
+    info: [!mine && v.who.name, t('cameAt', { time: time(v.startedAt) }), itemWords(v)].filter(Boolean).join(', '), act: v.canEdit ? { word: 'finishVisit', go: () => setVisit(v.id) } : undefined });
   const ofCall = (c: Call): Line => { const late = c.on < today(), soon = c.on === today(); return { key: c.id, rank: 2, at: c.on, icon: 'phone', tone: late ? 'late' : soon ? 'due' : 'plain', title: t('callName', { name: c.name ?? c.mobile ?? t('customer') }), state: late ? t('missed') : soon ? t('callToday') : day(c.on), open: () => setCall(c),
-    info: [!mine && c.who.name, late && t('dueAt', { time: sayDay(c.on) }), c.name && c.mobile, itemWords(c.items), c.note].filter(Boolean).join(', '), act: c.canDo ? { word: 'callBtn', go: () => setCall(c) } : undefined }; };
+    info: [!mine && c.who.name, late && t('dueAt', { time: sayDay(c.on) }), c.name && c.mobile, itemWords(c), c.note].filter(Boolean).join(', '), act: c.canDo ? { word: 'callBtn', go: () => setCall(c) } : undefined }; };
   const ofDone = (x: Task, to: 'waiting' | 'check'): Line => ({ key: x.id, rank: 0, at: x.submittedAt!, icon: 'tasks', tone: 'check', title: x.title, state: t('submitted'), open: () => setTask(x.id),
     info: to === 'waiting' && mine ? t('youFinished', { time: when(x.submittedAt!).toLowerCase() }) : t('finishedAt', { name: x.who.name, time: when(x.submittedAt!).toLowerCase() }), act: to === 'check' ? { word: 'checkIt', go: () => setTask(x.id) } : undefined });
   const ofStuck = (x: Task, give: boolean): Line => ({ key: x.id, rank: 0, at: x.dueAt, icon: 'tasks', tone: 'late', title: x.title, state: t('not_done'), open: () => setTask(x.id),
