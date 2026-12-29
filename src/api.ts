@@ -54,12 +54,12 @@ export interface Repair {
 export interface RepairStep { id: string; at: string; step: 'received' | 'given' | 'back' | 'passed' | 'failed' | 'informed' | 'no_answer' | 'later' | 'message' | 'changed' | 'delivered' | 'cancelled'; who: string; karigar: string | null; weight: number | null; dueOn: string | null; note: string | null; photos: string[] }
 export interface Karigar { id: string; name: string; mobile: string | null; active: boolean; items: number }
 export type Purity = '22K' | '18K' | '14K' | 'silver' | 'other';
-export type OrderStage = 'send' | 'maker' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'delivered' | 'cancelled';
+export type OrderStage = 'send' | 'maker' | 'deliver' | 'delivered' | 'cancelled';
 export type MakerKind = 'karigar' | 'supplier';
 export interface Order {
   id: string; number: string; /** The number of the whole order, which can have several products. */ orderNo: string; line: number; /** Empty in orders from before the product list. */ product: string | null; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; purity: Purity; purityNote: string | null; size: string | null; details: string | null; weight: number; weightMade: number | null; deliverOn: string; advance: number | null; stage: OrderStage; who: Person;
   maker: { id: string; kind: MakerKind; name: string; mobile: string | null } | null; makerDue: string | null; billNo: string | null; markSent: string | null; huid: string | null; callOn: string | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
-  can: Record<'send' | 'receive' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
+  can: Record<'send' | 'receive' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
 export interface OrderStep { id: string; at: string; step: 'taken' | 'sent' | 'received' | 'matched' | 'returned' | 'purchased' | 'marking' | 'marked' | 'unmarked' | 'informed' | 'no_answer' | 'later' | 'shared' | 'message' | 'changed' | 'delivered' | 'cancelled'; who: string; maker: string | null; weight: number | null; dueOn: string | null; note: string | null; photos: string[] }
 export interface Maker { id: string; kind: MakerKind; name: string; mobile: string | null; active: boolean; items: number }
