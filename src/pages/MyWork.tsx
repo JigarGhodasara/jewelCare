@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { Call, Me, Order, OrderStage, Repair, Task, Visit } from '../api.ts';
+import type { Call, Me, Order, OrderStage, Priority, Repair, Task, Visit } from '../api.ts';
 import { day, dayOf, longDay, time, today, when } from '../time.ts';
 import { Btn, Icon, Waiting, useLoad, useSave, useToast, type IconName } from '../ui.tsx';
 import { Status, post, useLive, where, type Tone, WorkBtn } from '../work.tsx';
@@ -11,14 +11,14 @@ import { RepairDrawer, itemName, repairStatus } from './Repairs.tsx';
 import { TaskDrawer, TaskForm } from './Tasks.tsx';
 import './mywork.css';
 
-/* An employee's first page: what to do now, most urgent first, with one button on each line. */
+/* An employee's first page: the tasks by priority, then the other work to do now, with one button on each line. */
 interface Work { mine: boolean; hasTasks: boolean; hasCustomers: boolean; hasRepairs: boolean; repairs: Repair[]; teamRepairs: Repair[]; hasOrders: boolean; orders: Order[]; teamOrders: Order[]; tasks: Task[]; visits: Visit[]; calls: Call[]; again: Task[]; waiting: Task[]; check: Task[]; late: Task[]; day: { customers: number; bought: number; followUpSales: number; tasks: number } }
 const ORDER_ACT = { send: 'sendBtn', receive: 'receiveBtn', verify: 'checkIt', purchase: 'billBtn', hallmark: 'hallmarkBtn', call: 'callBtn', deliver: 'deliverBtn' } as const;
 /** One line in any of the lists. */
 interface Line { key: string; rank: number; at: string; icon: IconName; tone: Tone; title: string; info: string; state: string; open: () => void; act?: { word: Key; go: () => void } }
 const Box = ({ title, count, className = '', children }: { title: string; count?: number; className?: string; children: ReactNode }) =>
   <section className={'card flush workbox ' + className}><header><h2>{title}</h2>{!!count && <span className="count">{count}</span>}</header>{children}</section>;
-const URGENT = { urgent: 0, high: 1, normal: 2 } as const, sayDay = (d: string) => day(d).replace(/^To|^Ye/, w => w.toLowerCase());
+const PRIORITIES: Priority[] = ['urgent', 'high', 'normal'], sayDay = (d: string) => day(d).replace(/^To|^Ye/, w => w.toLowerCase());
 
 function Lines({ list, busy, few = 8 }: { list: Line[]; busy?: string; few?: number }) {
   const [all, setAll] = useState(false);
@@ -36,9 +36,9 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
 
   const ofTask = (x: Task): Line => {
     const late = x.dueAt < now, soon = dayOf(x.dueAt) === today(), begun = x.status === 'started';
-    return { key: x.id, rank: late ? 0 : 3, at: URGENT[x.priority] + x.dueAt, icon: 'tasks', tone: late ? 'late' : soon ? 'due' : 'plain', title: x.title, open: () => setTask(x.id),
+    return { key: x.id, rank: late ? 0 : 3, at: x.dueAt, icon: 'tasks', tone: late ? 'late' : soon ? 'due' : 'plain', title: x.title, open: () => setTask(x.id),
       state: late ? t('overdue') : soon ? t('dueToday') : sayWhen(x), act: x.can.start ? { word: 'start', go: () => start(x) } : x.can.complete ? { word: 'complete', go: () => setTask(x.id) } : undefined,
-      info: [!mine && x.who.name, begun && x.reason ? t('sentBackWhy', { reason: x.reason }) : begun && t('started'), (late || soon) && t('dueAt', { time: late && !soon ? sayDay(dayOf(x.dueAt)) : time(x.dueAt) }), x.priority !== 'normal' && t(x.priority), x.photoNeeded && t('photoNeededShort')].filter(Boolean).join(', ') };
+      info: [!mine && x.who.name, begun && x.reason ? t('sentBackWhy', { reason: x.reason }) : begun && t('started'), t('dueAt', { time: soon ? time(x.dueAt) : late ? sayDay(dayOf(x.dueAt)) : `${sayDay(dayOf(x.dueAt))}, ${time(x.dueAt)}` }), x.photoNeeded && t('photoNeededShort')].filter(Boolean).join(', ') };
   };
   const sayWhen = (x: Task) => day(dayOf(x.dueAt));
   const ofVisit = (v: Visit): Line => ({ key: v.id, rank: 1, at: v.startedAt, icon: 'inquiries', tone: 'due', title: v.name ?? v.mobile ?? t('walkIn'), state: t('open'), open: () => setVisit(v.id),
@@ -68,14 +68,19 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
   };
   const verified = (o: Order) => mine && o.stage === 'verify' && !o.can.verify; // somebody else has to verify it
   const sorted = (list: Line[]) => list.sort((a, b) => a.rank - b.rank || a.at.localeCompare(b.at)), byDay = (a: { on: string }, b: { on: string }) => a.on.localeCompare(b.on);
-  const today_ = d && sorted([...d.tasks.filter(x => dayOf(x.dueAt) <= today()).map(ofTask), ...d.visits.map(ofVisit), ...d.repairs.filter(r => !checked(r) && repairDay(r) <= today()).map(r => ofRepair(r)), ...d.orders.filter(o => !verified(o) && orderDay(o) <= today()).map(o => ofOrder(o)), ...d.calls.filter(c => c.on <= today()).map(ofCall)]);
-  const next = d && [...d.tasks.filter(x => dayOf(x.dueAt) > today()).map(x => ({ on: x.dueAt, line: { ...ofTask(x), info: [ofTask(x).info, time(x.dueAt)].filter(Boolean).join(', ') } })), ...d.calls.filter(c => c.on > today()).map(c => ({ on: dayOf(c.on + 'T00:00:00Z'), line: ofCall(c) })), ...d.repairs.filter(r => !checked(r) && repairDay(r) > today()).map(r => ({ on: repairDay(r), line: ofRepair(r) })), ...d.orders.filter(o => !verified(o) && orderDay(o) > today()).map(o => ({ on: orderDay(o), line: ofOrder(o) }))].sort(byDay).map(x => ({ ...x.line, tone: 'plain' as Tone }));
-  const late = today_?.filter(l => l.tone === 'late').length ?? 0, team = d ? [...d.again.map(x => ofStuck(x, true)), ...d.check.map(x => ofDone(x, 'check')), ...d.teamRepairs.filter(r => r.can.check).map(r => ofRepair(r)), ...d.teamOrders.filter(o => o.can.verify).map(o => ofOrder(o)), ...d.teamOrders.filter(o => !o.can.verify).map(o => ofOrder(o, false)), ...d.teamRepairs.filter(r => !r.can.check).map(r => ofRepair(r, false)), ...d.late.map(ofOther)] : [];
-  const n = today_?.length ?? 0, waiting = d ? [...d.waiting.map(x => x.status === 'not_done' ? ofStuck(x, false) : ofDone(x, 'waiting')), ...d.repairs.filter(checked).map(r => ({ ...ofRepair(r), tone: r.late ? 'late' as const : 'check' as const, state: r.late ? repairStatus(r)[1] : t('submitted') })), ...d.orders.filter(verified).map(o => ({ ...ofOrder(o), tone: o.late ? 'late' as const : 'check' as const, state: o.late ? orderStatus(o)[1] : t('submitted') }))] : [];
+  // Every open task is in its own section, so it is not repeated in the other lists.
+  const tasks = d ? PRIORITIES.map(p => ({ p, list: sorted(d.tasks.filter(x => x.priority === p).map(ofTask)) })).filter(g => g.list.length) : [], dueTasks = d?.tasks.filter(x => dayOf(x.dueAt) <= today()) ?? [], otherWork = !!d && (d.hasCustomers || d.hasRepairs || d.hasOrders);
+  const today_ = d && sorted([...d.visits.map(ofVisit), ...d.repairs.filter(r => !checked(r) && repairDay(r) <= today()).map(r => ofRepair(r)), ...d.orders.filter(o => !verified(o) && orderDay(o) <= today()).map(o => ofOrder(o)), ...d.calls.filter(c => c.on <= today()).map(ofCall)]);
+  const next = d && [...d.calls.filter(c => c.on > today()).map(c => ({ on: dayOf(c.on + 'T00:00:00Z'), line: ofCall(c) })), ...d.repairs.filter(r => !checked(r) && repairDay(r) > today()).map(r => ({ on: repairDay(r), line: ofRepair(r) })), ...d.orders.filter(o => !verified(o) && orderDay(o) > today()).map(o => ({ on: orderDay(o), line: ofOrder(o) }))].sort(byDay).map(x => ({ ...x.line, tone: 'plain' as Tone }));
+  const late = (today_?.filter(l => l.tone === 'late').length ?? 0) + dueTasks.filter(x => x.dueAt < now).length, team = d ? [...d.again.map(x => ofStuck(x, true)), ...d.check.map(x => ofDone(x, 'check')), ...d.teamRepairs.filter(r => r.can.check).map(r => ofRepair(r)), ...d.teamOrders.filter(o => o.can.verify).map(o => ofOrder(o)), ...d.teamOrders.filter(o => !o.can.verify).map(o => ofOrder(o, false)), ...d.teamRepairs.filter(r => !r.can.check).map(r => ofRepair(r, false)), ...d.late.map(ofOther)] : [];
+  const n = (today_?.length ?? 0) + dueTasks.length, waiting = d ? [...d.waiting.map(x => x.status === 'not_done' ? ofStuck(x, false) : ofDone(x, 'waiting')), ...d.repairs.filter(checked).map(r => ({ ...ofRepair(r), tone: r.late ? 'late' as const : 'check' as const, state: r.late ? repairStatus(r)[1] : t('submitted') })), ...d.orders.filter(verified).map(o => ({ ...ofOrder(o), tone: o.late ? 'late' as const : 'check' as const, state: o.late ? orderStatus(o)[1] : t('submitted') }))] : [];
   return <div className="mywork"><div className="lead-row"><div><h2>{!d ? longDay(today()) : !mine ? t(!n ? 'teamNone' : n === 1 ? 'teamOne' : 'teamMany', { n }) : !n ? t('allDone') : t(n === 1 ? 'oneNow' : 'manyNow', { n })}</h2>{d && <p>{longDay(today())}{late > 0 && <>. <b className="lateword">{t('lateN', { n: late })}</b></>}</p>}</div>
       <div className="actions">{d?.hasTasks && me.rights.tasks.includes('add') && <WorkBtn me={me} place={place} module="tasks" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}{d?.hasCustomers && me.rights.customers.includes('add') && <NewInquiry me={me} place={place} onSaved={reload} />}</div></div>
     {!d || !today_ || !next ? <Waiting error={error} retry={reload} /> : <div className="workgrid"><div>
-      <Box title={t(mine ? 'doNow' : 'teamNow')} count={n} className="now-box">{problem && <p className="error" role="alert">{t(problem as Key)}</p>}{n ? <Lines list={today_} busy={starting} /> : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t(mine ? 'nothingNow' : 'teamNothing')}</b><small>{t(mine ? 'nothingNowHelp' : 'teamNothingHelp')}</small></span></p>}</Box>
+      {problem && <p className="error" role="alert">{t(problem as Key)}</p>}
+      {d.hasTasks && <Box title={t(mine ? 'myTasks' : 'teamTasks')} count={d.tasks.length} className="tasks-box">{tasks.length ? tasks.map(({ p, list }) => <section key={p} className={'taskgroup ' + p}><h3>{t(p)}<span>{list.length}</span></h3><Lines list={list} busy={starting} few={5} /></section>)
+        : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t('noTasksNow')}</b><small>{t(mine ? 'noTasksNowHelp' : 'teamNothingHelp')}</small></span></p>}</Box>}
+      {otherWork && <Box title={t(d.hasTasks ? 'otherWork' : mine ? 'doNow' : 'teamNow')} count={today_.length} className="now-box">{today_.length ? <Lines list={today_} busy={starting} /> : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t(mine ? 'nothingNow' : 'teamNothing')}</b><small>{t(mine ? 'nothingOtherHelp' : 'teamNothingHelp')}</small></span></p>}</Box>}
       {team.length > 0 && <Box title={t('teamNeeds')} count={team.length}><Lines list={team} few={5} /></Box>}</div><div>
       {(d.hasCustomers || d.hasTasks) && <section className="card flush workbox day-box"><header><h2>{t(mine ? 'myDay' : 'teamDay')}</h2></header><dl>{d.hasCustomers && <><div><dt>{t('inquiries')}</dt><dd>{d.day.customers}</dd></div><div><dt>{t('bought')}</dt><dd>{d.day.bought}</dd></div><div><dt>{t('followUpShort')}</dt><dd>{d.day.followUpSales}</dd></div></>}{d.hasTasks && <div><dt>{t('tasksFinished')}</dt><dd>{d.day.tasks}</dd></div>}</dl></section>}
       <Box title={t('comingNext')} count={next.length}>{next.length ? <Lines list={next.map(l => ({ ...l, act: undefined }))} few={5} /> : <p className="quiet">{t('nothingNext')}</p>}</Box>

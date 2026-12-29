@@ -15,3 +15,8 @@
   .mywork, .workgrid, .workgrid > div { gap: 12px; } .workbox > header, .workbox .quiet { padding-inline: 16px; } .workbox li { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; } .workbox li:has(.btn) .what { flex: 1 1 calc(100% - 48px); } .workbox li:has(.btn) .status { margin-left: 48px; } .workbox li .btn { margin-left: auto; }
   .day-box dl { grid-template-columns: 1fr 1fr; } .day-box dl > div { padding-inline: 16px; } .day-box dl > div:nth-child(n + 3):nth-child(n) { border-top: 1px solid var(--border); } .day-box dl > div:nth-child(odd):nth-child(n) { border-left: 0; }
 }
+/* The tasks, in groups by priority */
+.workbox .taskgroup { display: block; padding: 4px 0 0; border: 0; } .workbox .taskgroup + .taskgroup { padding-top: 12px; }
+.taskgroup h3 { display: flex; align-items: center; margin: 0 20px; padding: 6px 12px; border-radius: 8px; background: var(--off-bg); color: var(--off); font-size: 14px; font-weight: 600; } .taskgroup h3 span { margin-left: auto; } .taskgroup.urgent h3 { background: var(--bad-bg); color: var(--bad); } .taskgroup.high h3 { background: var(--warn-bg); color: var(--warn); }
+.app .workbox .taskgroup ul { margin-top: 0; border-top: 0; } .tasks-box .count { background: var(--fill); color: #fff; }
+@media (max-width: 640px) { .taskgroup h3 { margin-inline: 16px; } .app .workbox .taskgroup ul { margin-inline: 16px; } }
