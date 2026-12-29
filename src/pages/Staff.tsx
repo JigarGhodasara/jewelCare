@@ -15,7 +15,7 @@ function BranchPick({ companies, places, value, now = [], onChange }: { companie
   return <div className="field"><b>{t('worksAt')}</b><Pick bare label={t('worksAt')} value={value} onChange={onChange} options={[...(value ? [] : [{ value: '', label: t('chooseABranch') }]), ...companies.flatMap(c => c.branches.map(b => ({ value: b.id, label: b.name, help: help(b.id, c.name) })))]} /></div>;
 }
 /** Only the rights that mean something for a module are shown. */
-const USED: Record<Area, Right[]> = { tasks: RIGHTS, repairs: RIGHTS, orders: RIGHTS, customers: ['view', 'add', 'edit', 'delete'], products: ['view', 'add', 'edit', 'delete'], reports: ['view'] };
+const USED: Record<Area, Right[]> = { tasks: RIGHTS, repairs: RIGHTS, orders: RIGHTS.filter(r => r !== 'verify'), customers: ['view', 'add', 'edit', 'delete'], products: ['view', 'add', 'edit', 'delete'], reports: ['view'] };
 const LEVELS: Record<'levelNone' | 'view' | 'levelWork' | 'levelFull', Right[]> = { levelNone: [], view: ['view'], levelWork: ['view', 'add', 'edit'], levelFull: RIGHTS };
 type Level = keyof typeof LEVELS | 'levelCustom';
 const levelsFor = (a: Area) => (Object.keys(LEVELS) as (keyof typeof LEVELS)[]).filter(l => a !== 'reports' || l === 'levelNone' || l === 'view');

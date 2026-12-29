@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type Maker, type MakerKind, type Me, type Order, type OrderStage, type OrderStep, type Person, type Shown } from '../api.ts';
-import { addDays, day, money, today, when } from '../time.ts';
+import { api, type Maker, type Me, type Order, type OrderStage, type OrderStep, type Person, type Shown } from '../api.ts';
+import { day, money, today, when } from '../time.ts';
 import { Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
 import { CustomerPick } from '../customer.tsx';
 import { ProductPick } from '../product.tsx';
-import { Area, Buttons, Drawer, PhotoPicker, Photos, Sort, Status, Switch, branchesOf, post, showProblem, useLive, usePeople, where, type Tone, WorkBtn } from '../work.tsx';
+import { Area, Drawer, PhotoPicker, Photos, Sort, Status, Switch, branchesOf, post, showProblem, useLive, usePeople, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 import { SlipPaper, Weight, daysLate, grams, itemName, okWeight, slipDay, slipTime } from './Repairs.tsx';
 import './orders.css';
 
-const OPEN = ['send', 'maker', 'verify', 'purchase', 'hallmark', 'call', 'deliver'] as const; type OpenStage = (typeof OPEN)[number];
-/** The eight steps. A stage is the step to do next, so a new order is already on step 2. */
-const STEP: Record<OrderStage, number> = { send: 2, maker: 3, verify: 4, purchase: 5, hallmark: 6, call: 7, deliver: 8, delivered: 9, cancelled: 0 };
+const OPEN = ['send', 'maker', 'deliver'] as const; type OpenStage = (typeof OPEN)[number];
+/** The four steps. A stage is the step to do next, so a new order is already on step 2. */
+const STEP: Record<OrderStage, number> = { send: 2, maker: 3, deliver: 4, delivered: 5, cancelled: 0 }, STEPS: Key[] = ['way.entry', 'way.sent', 'way.received', 'way.delivered'];
 const small = (d: string) => day(d).replace(/^To|^Ye/, w => w.toLowerCase()), purityOf = (o: Order) => o.purityNote ?? t(`purity.${o.purity}`), weightOf = (o: Order) => o.weightMade === null ? t('about', { n: grams(o.weight) }) : grams(o.weightMade);
 /** The word and colour of an order. A late one always says what is late. */
 export function orderStatus(o: Order): [Tone, string] {
   const now = today();
   if (o.stage === 'delivered') return ['good', t('delivered')]; if (o.stage === 'cancelled') return ['plain', t('cancelled')];
   if (o.deliverOn < now) { const n = daysLate(o.deliverOn); return ['late', t(n === 1 ? 'dayLate' : 'daysLate', { n })]; }
-  if (o.stage === 'maker' && o.makerDue && o.makerDue < now) return ['late', t('makerLate')]; if (o.stage === 'call' && o.callOn && o.callOn < now) return ['late', t('callLate')];
+  if (o.stage === 'maker' && o.makerDue && o.makerDue < now) return ['late', t('makerLate')];
   if (o.deliverOn === now) return ['due', t('dueToday')]; if (o.stage === 'maker' && o.makerDue === now) return ['due', t('backToday')]; if (o.stage === 'send') return ['due', t('sendToday')];
   return ['good', t('onTime')];
 }
@@ -40,7 +40,7 @@ export function Orders({ me, place }: { me: Me; place: Place }) {
   return <><div className="lead-row"><div><h2>{data && [n ? t(n === 1 ? 'oneOrder' : 'manyOrders', { n }) : t('noOpenOrders'), items > n && t('nItems', { n: items }), data.counts.late > 0 && t('nLate', { n: data.counts.late }), data.counts.due > 0 && t('nDeliverToday', { n: data.counts.due })].filter(Boolean).join(', ')}</h2></div>
       <div className="actions">{team && me.rights.orders.includes('edit') && <WorkBtn me={me} place={place} module="orders" icon="staff" onClick={() => setMakers(true)}>{t('makers')}</WorkBtn>}{me.rights.orders.includes('add') && <WorkBtn me={me} place={place} module="orders" kind="main" icon="plus" onClick={() => setAdding(true)}>{t('newOrder')}</WorkBtn>}</div></div>
     {!data ? <Waiting error={list.error} retry={list.reload} /> : <>
-      <div className="card stages seven" role="group" aria-label={t('stage')}>{OPEN.map(s => <button key={s} type="button" aria-pressed={stage === s} className={data.stages[s] ? '' : 'none'} onClick={() => stage === s ? show('open') : show('open', s)}><b>{data.stages[s]}</b><span>{t(`ostage.${s}`)}</span></button>)}</div>
+      <div className="card stages three" role="group" aria-label={t('stage')}>{OPEN.map(s => <button key={s} type="button" aria-pressed={stage === s} className={data.stages[s] ? '' : 'none'} onClick={() => stage === s ? show('open') : show('open', s)}><b>{data.stages[s]}</b><span>{t(`ostage.${s}`)}</span></button>)}</div>
       <section className="card flush repairs">
         <div className="bar"><div className="filters" role="group" aria-label={t('status')}>{(['open', 'late', 'closed'] as const).map(v => <button key={v} type="button" className={v === 'late' && data.counts.late ? 'alarm' : ''} aria-pressed={view === v} onClick={() => show(v)}>{t(`repairs.${v}`)}<b>{data.counts[v]}</b></button>)}</div>
           <div className="tools" role="search"><label className="find"><span className="hidden">{t('searchOrders')}</span><Icon name="search" /><input type="search" maxLength={80} value={text} onChange={e => setText(e.target.value)} placeholder={t('searchOrders')} /></label>
@@ -93,38 +93,38 @@ function OrderForm({ me, place, order: o, onClose, onDone }: { me: Me; place: Pl
 
 /* ---------- One order ---------- */
 type Full = Order & { photos: string[]; steps: OrderStep[]; /** The other products of the same order. */ others: (Order & { photo: string | null; mayOpen: boolean })[] };
-const NEXT = { send: 'send', maker: 'receive', verify: 'verify', purchase: 'purchase', hallmark: 'hallmark', call: 'call', deliver: 'deliver' } as const;
+const NEXT = { send: 'send', maker: 'receive', deliver: 'deliver' } as const;
 /** One order: where it is, what was asked for, and only the next step this person may do. */
 export function OrderDrawer({ id, ...rest }: { id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const [now, setNow] = useState(id); return <OneProduct key={now} id={now} {...rest} onOpen={setNow} />;
 }
 function OneProduct({ id, me, place, onClose, onChanged, onOpen }: { onOpen: (id: string) => void;  id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
-  const say = useToast(), { data: o, error, reload } = useLoad<Full>('/orders/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState(false), [leaving, setLeaving] = useState('');
+  const say = useToast(), { data: o, error, reload } = useLoad<Full>('/orders/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel' | 'return'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState(false), [leaving, setLeaving] = useState('');
   if (!o) return <Drawer title={t('order')} onClose={onClose}><div className="content"><Waiting error={error} retry={reload} /></div></Drawer>;
   if (mode === 'edit') return <OrderForm me={me} place={place} order={o} onClose={() => setMode('')} onDone={async () => { await Promise.all([reload(), onChanged()]); }} />;
-  const [tone, word] = orderStatus(o), step = STEP[o.stage], isOpen = step > 0 && step < 9, next = isOpen ? NEXT[o.stage as OpenStage] : undefined, shop = me.companies.find(c => c.id === place.company)!;
+  const [tone, word] = orderStatus(o), step = STEP[o.stage], isOpen = step > 0 && step < 5, next = isOpen ? NEXT[o.stage as OpenStage] : undefined, shop = me.companies.find(c => c.id === place.company)!;
   const done = async () => { await Promise.all([reload(), onChanged()]); say('saved'); setDirty(false); onClose(); }, missed = () => void reload();
   const all = [o, ...o.others].sort((x, y) => x.line - y.line), live = all.filter(x => x.stage !== 'cancelled'), nameOf = (x: Order) => x.itemNote ?? itemName(x).toLowerCase();
-  const ready = o.stage === 'call' || o.stage === 'deliver', message = t(ready ? 'waOrderReady' : 'waOrderTaken', { name: o.name, item: ready || !live.length ? nameOf(o) : live.map(nameOf).join(', '), number: ready ? o.number : o.orderNo, date: day(o.deliverOn), shop: shop.name });
+  const ready = o.stage === 'deliver', message = t(ready ? 'waOrderReady' : 'waOrderTaken', { name: o.name, item: ready || !live.length ? nameOf(o) : live.map(nameOf).join(', '), number: ready ? o.number : o.orderNo, date: day(o.deliverOn), shop: shop.name });
   const pieces = o.others.length ? live.length ? live : all : [o], oneDay = pieces.every(x => x.deliverOn === pieces[0]!.deliverOn); // one slip for the whole order
   const facts: [Key, string | null | false][] = [['design', o.details], ['approxWeight', o.weightMade !== null && grams(o.weight)], ['actualWeight', o.weightMade !== null && grams(o.weightMade)], ['advance', o.advance !== null && money(o.advance)], ['billNumber', o.billNo], ['huid', o.huid]];
-  const stepInfo = (s: OrderStep) => [s.who, s.weight !== null && grams(s.weight), s.dueOn && t(s.step === 'sent' ? 'dueBack' : 'callOnDay', { day: small(s.dueOn) })].filter(Boolean).join(', '), acting = mode === 'cancel' || !!next && o.can[next];
+  const stepInfo = (s: OrderStep) => [s.who, s.weight !== null && grams(s.weight), s.dueOn && t(s.step === 'sent' ? 'dueBack' : 'callOnDay', { day: small(s.dueOn) })].filter(Boolean).join(', '), acting = !!mode || !!next && o.can[next];
   const journey = <section className="journey"><h3>{t('journey')}</h3><ol>{o.steps.map(s => <li key={s.id} className={s.step === 'returned' || s.step === 'cancelled' ? 'bad' : ''}><div><b>{t(`did.order.${s.step}`, { maker: s.maker ?? '' })}</b><time>{when(s.at)}</time></div><small>{stepInfo(s)}</small>{s.note && <p className="words">{s.note}</p>}{s.photos.length > 0 && <Photos ids={s.photos} />}</li>)}</ol></section>;
   const family = o.others.length > 0 && <section className="past family"><h3>{t('alsoInOrder', { n: o.orderNo })}<span>{o.others.length}</span></h3><ul>{o.others.map(x => { const [tone, word] = orderStatus(x), inside = <><span><b>{itemName(x)}</b><small>{[x.number, purityOf(x), t(`ostage.${x.stage}`)].join(', ')}</small></span><Status tone={tone}>{word}</Status></>; return <li key={x.id}>{x.mayOpen ? <button type="button" onClick={() => dirty ? setLeaving(x.id) : onOpen(x.id)}>{inside}</button> : <div>{inside}</div>}</li>; })}</ul></section>;
   const more = <span className="left row">{o.can.cancel && <Btn type="button" kind="quiet" onClick={() => setMode('cancel')}>{t(o.line ? 'cancelProduct' : 'cancelOrder')}</Btn>}{o.can.edit && <Btn type="button" onClick={() => setMode('edit')}>{t('edit')}</Btn>}</span>;
   return <Drawer title={o.number} sub={<><Status tone={tone}>{word}</Status>{o.name}{isOpen && `, ${t('deliveryOn', { day: small(o.deliverOn) })}`}</>} dirty={dirty} onClose={onClose}>
     <div className="content repair">
-      {isOpen && <div className="way eight"><div className="track" aria-hidden="true">{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <i key={n} className={n < step ? 'done' : n === step ? 'now' : ''} />)}</div><p><b>{t(`ostage.${o.stage}`)}</b><span>{t('stepOf8', { n: step })}</span></p></div>}
-      <div className="piece">{o.photos[0] && <a href={'/api/v1/tenant/photos/' + o.photos[0]} target="_blank" rel="noreferrer"><img src={'/api/v1/tenant/photos/' + o.photos[0]} alt={t('designPhoto')} /></a>}<div><b>{itemName(o)}</b><p>{[purityOf(o), weightOf(o), o.size && `${t('size')} ${o.size}`].filter(Boolean).join(', ')}</p>{o.maker && <p>{t('makerIs', { name: o.maker.name })}{o.stage === 'maker' && o.makerDue && `, ${t('returnsOn', { day: small(o.makerDue) })}`}</p>}{o.stage === 'hallmark' && o.markSent && <p>{t('markSentOn', { day: small(o.markSent) })}</p>}</div></div>
+      {step > 0 && <ol className="foursteps">{STEPS.map((k, i) => <li key={k} className={i + 1 < step ? 'done' : i + 1 === step ? 'now' : ''} aria-current={i + 1 === step ? 'step' : undefined}><i>{i + 1 < step ? <Icon name="check" /> : i + 1}</i><span>{t(k)}</span></li>)}</ol>}
+      <div className="piece">{o.photos[0] && <a href={'/api/v1/tenant/photos/' + o.photos[0]} target="_blank" rel="noreferrer"><img src={'/api/v1/tenant/photos/' + o.photos[0]} alt={t('designPhoto')} /></a>}<div><b>{itemName(o)}</b><p>{[purityOf(o), weightOf(o), o.size && `${t('size')} ${o.size}`].filter(Boolean).join(', ')}</p>{o.maker && <p>{t('makerIs', { name: o.maker.name })}{o.stage === 'maker' && o.makerDue && `, ${t('returnsOn', { day: small(o.makerDue) })}`}</p>}</div></div>
       {o.photos.length > 1 && <Photos ids={o.photos.slice(1)} />}
       {o.stage === 'send' && o.reason && <p className="note bad"><b>{t('orderReturned')}</b><span className="words">{o.reason}</span></p>}{o.stage === 'cancelled' && <p className="note bad"><b>{t('cancelled')}</b><span className="words">{o.reason}</span></p>}
       {facts.some(([, v]) => v) && <dl className="facts">{facts.map(([k, v]) => v && <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>}
       <div className="tools3"><a className="btn" href={'tel:+91' + o.mobile}><Icon name="phone" />{t('callBtn')}</a><a className="btn" href={`https://wa.me/91${o.mobile}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => { if (o.can.edit) void post(`/orders/${id}/message`, {}).then(reload, () => {}); }}><Icon name="chat" />WhatsApp</a><Btn icon="slip" onClick={() => setSlip(true)}>{t('slip')}</Btn></div>
       {family}{!acting && journey}
     </div>
-    {mode === 'cancel' ? <CancelForm id={id} word={o.line ? 'cancelProduct' : 'cancelOrder'} onBack={() => { setMode(''); setDirty(false); }} onDirty={setDirty} onDone={done} onMissed={missed} />
-      : next && o.can[next] ? <StepForm key={o.stage + !!o.markSent} o={o} place={place} shop={shop.name} onDirty={setDirty} onDone={done} onMissed={missed} onShared={reload} after={journey} more={more} />
-      : isOpen && <footer>{o.can.edit ? more : null}{o.stage === 'verify' && o.can.edit && <p className="help grow">{t('waitsForVerify')}</p>}</footer>}
+    {mode === 'cancel' || mode === 'return' ? <ReasonForm id={id} what={mode} word={mode === 'return' ? 'backToKarigar' : o.line ? 'cancelProduct' : 'cancelOrder'} onBack={() => { setMode(''); setDirty(false); }} onDirty={setDirty} onDone={done} onMissed={missed} />
+      : next && o.can[next] ? <StepForm key={o.stage} onReturn={() => setMode('return')} o={o} place={place} shop={shop.name} onDirty={setDirty} onDone={done} onMissed={missed} onShared={reload} after={journey} more={more} />
+      : isOpen && o.can.edit && <footer>{more}</footer>}
     {slip && <SlipPaper title={t('orderSlip')} number={pieces.length > 1 ? o.orderNo : o.number} name={o.name} shop={shop.name} branch={shop.branches.find(b => b.id === o.branch)?.name ?? ''} photos={pieces.length > 1 ? all.filter(x => pieces.includes(x)).flatMap(x => (x.id === o.id ? o.photos[0] : o.others.find(y => y.id === x.id)?.photo) ?? []) : o.photos.slice(0, 1)} note={t('orderSlipNote')} onDone={() => setSlip(false)}
       rows={([['takenOn', slipTime(o.createdAt)], ['customer', o.name], ['mobile', o.mobile],
         ...(pieces.length > 1 ? pieces.map((x, i) => ['itemNo', [itemName(x), purityOf(x), weightOf(x), x.size && `${t('size')} ${x.size}`, x.details, x.huid && `${t('huid')} ${x.huid}`, !oneDay && t('deliveryOn', { day: slipDay(x.deliverOn) })].filter(Boolean).join(', '), i + 1])
@@ -144,47 +144,41 @@ function Share({ o, maker, shop, onShared }: { o: Full; maker: Contact; shop: st
 type Contact = { id: string; name: string; mobile: string | null };
 
 /** The form for the next step, with what happened before below it. */
-function StepForm({ o, place, shop, more, after, onDirty, onDone, onMissed, onShared }: { o: Full; place: Place; shop: string; more: ReactNode; after: ReactNode; onDirty: (d: boolean) => void; onDone: () => Promise<void>; onMissed: () => void; onShared: () => Promise<unknown> }) {
+function StepForm({ o, place, shop, more, after, onReturn, onDirty, onDone, onMissed, onShared }: { o: Full; place: Place; shop: string; more: ReactNode; after: ReactNode; onReturn: () => void; onDirty: (d: boolean) => void; onDone: () => Promise<void>; onMissed: () => void; onShared: () => Promise<unknown> }) {
   const { busy, error, save } = useSave(), [tried, setTried] = useState(false), [ask, setAsk] = useState(false), s = o.stage as OpenStage;
-  const [start] = useState(() => ({ makerId: o.maker?.id ?? '', dueOn: '', weight: '', note: '', photos: [] as string[], result: '', on: addDays(today(), 1), billNo: '', huid: '' })), [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change }));
+  const [start] = useState(() => ({ makerId: o.maker?.id ?? '', dueOn: '', weight: '', note: '', photos: [] as string[] })), [f, setF] = useState(start), set = (change: Partial<typeof f>) => setF(old => ({ ...old, ...change }));
   const changed = JSON.stringify(f) !== JSON.stringify(start); useEffect(() => { onDirty(changed && !busy); }, [changed, busy, onDirty]);
-  const list = useLoad<Maker[]>(`/makers?company=${place.company}`), active = (list.data ?? []).filter(m => m.active), maker = active.find(m => m.id === f.makerId), reasonFor = s === 'verify' && f.result === 'no' || s === 'hallmark' && f.result === 'skip';
-  const problems = { maker: s === 'send' && !maker, weight: s === 'maker' && !okWeight(f.weight), result: (s === 'verify' || s === 'hallmark' || s === 'call') && !f.result, reason: reasonFor && !f.note.trim(), bill: s === 'purchase' && !f.billNo.trim(), huid: s === 'hallmark' && f.result === 'back' && !/^[A-Z0-9]{6}([\s,]+[A-Z0-9]{6})*$/.test(f.huid.trim()), on: s === 'call' && f.result === 'later' && !f.on };
+  const list = useLoad<Maker[]>(`/makers?company=${place.company}`), active = (list.data ?? []).filter(m => m.active), maker = active.find(m => m.id === f.makerId);
+  const problems = { maker: s === 'send' && !maker, weight: s === 'maker' && !okWeight(f.weight) };
   const send = () => { setTried(true); if (Object.values(problems).some(Boolean)) return void showProblem(); void save(async () => {
-    const note = f.note, body = { send: { makerId: f.makerId, dueOn: f.dueOn || null, note }, maker: { weight: Number(f.weight), note, photos: f.photos }, verify: { ok: f.result === 'yes', reason: note }, purchase: { billNo: f.billNo }, hallmark: { result: f.result, huid: f.result === 'back' ? f.huid : '', reason: note }, call: { result: f.result, on: f.result === 'later' ? f.on : null, note }, deliver: { note } }[s];
+    const note = f.note, body = { send: { makerId: f.makerId, dueOn: f.dueOn || null, note }, maker: { weight: Number(f.weight), note, photos: f.photos }, deliver: { note } }[s];
     try { await post(`/orders/${o.id}/${NEXT[s]}`, body); } catch (e) { onMissed(); throw e; } await onDone();
   }); };
-  const note = <Field label={t('noteOptional')} value={f.note} onChange={e => set({ note: e.target.value })} maxLength={300} autoComplete="off" />, why = (label: Key) => <Field label={t(label)} value={f.note} onChange={e => set({ note: e.target.value })} error={tried && problems.reason ? t('need_note') : undefined} maxLength={300} autoComplete="off" />;
-  const choose = (label: Key, look: string, options: [string, Key][]) => <Buttons look={look} label={t(label)} options={options.map(([value, k]) => ({ value, label: t(k) }))} value={f.result ? [f.result] : []} onChange={([result]) => set({ result })} error={tried && problems.result ? t('chooseOne') : undefined} />;
+  const note = <Field label={t('noteOptional')} value={f.note} onChange={e => set({ note: e.target.value })} maxLength={300} autoComplete="off" />;
   return <form className="stepform" noValidate onSubmit={onSubmit(send)}><h3>{t(`odo.${s}`)}</h3>
-    {s === 'send' && <><div className="field"><b>{t('whoMakes')}</b>{active.length > 0 && <Pick bare label={t('whoMakes')} value={maker?.id ?? ''} onChange={makerId => set({ makerId })} options={[...(maker ? [] : [{ value: '', label: t('chooseMaker') }]), ...active.map(m => ({ value: m.id, label: m.name, help: [t(m.kind), m.mobile].filter(Boolean).join(', ') }))]} />}{list.data && !active.length && !ask && <p className="help">{t('noMakers')}</p>}{tried && problems.maker && <p className="error">{t('chooseMaker')}</p>}
+    {s === 'send' && <><div className="field"><b>{t('whoMakes')}</b>{active.length > 0 && <Pick bare label={t('whoMakes')} value={maker?.id ?? ''} onChange={makerId => set({ makerId })} options={[...(maker ? [] : [{ value: '', label: t('chooseMaker') }]), ...active.map(m => ({ value: m.id, label: m.name, help: [m.kind === 'supplier' && t('supplier'), m.mobile].filter(Boolean).join(', ') }))]} />}{list.data && !active.length && !ask && <p className="help">{t('noMakers')}</p>}{tried && problems.maker && <p className="error">{t('chooseMaker')}</p>}
         {ask ? <NewMaker company={place.company} onClose={() => setAsk(false)} onAdded={async id => { await list.reload(); set({ makerId: id }); setAsk(false); }} /> : <button type="button" className="link" onClick={() => setAsk(true)}>{t('addMaker')}</button>}</div>
       {maker && <Share o={o} maker={maker} shop={shop} onShared={onShared} />}
       <div className="two"><DateField label={t('backBy')} min={today()} value={f.dueOn} onChange={dueOn => set({ dueOn })} />{note}</div></>}
     {s === 'maker' && <><div className="two"><Weight label={t('actualWeightG')} value={f.weight} onChange={weight => set({ weight })} error={tried && problems.weight ? t('need_weight') : undefined} />{note}</div><PhotoPicker label={t('photoReceived')} ids={f.photos} onChange={photos => set({ photos })} />{o.maker && <Share o={o} maker={o.maker} shop={shop} onShared={onShared} />}</>}
-    {s === 'verify' && <>{choose('matchesOrder', 'two-big', [['yes', 'matchYes'], ['no', 'matchNo']])}{f.result === 'no' ? why('whatIsWrong') : f.result && note}</>}
-    {s === 'purchase' && <Field label={t('billNumber')} value={f.billNo} onChange={e => set({ billNo: e.target.value })} help={t('billHelp')} error={tried && problems.bill ? t('need_bill') : undefined} maxLength={40} autoComplete="off" />}
-    {s === 'hallmark' && <>{o.markSent ? choose('markResult', 'two-big', [['back', 'markBack'], ['skip', 'markNone']]) : choose('whatNow', 'two-big', [['sent', 'markSend'], ['skip', 'markSkip']])}
-      {f.result === 'back' && <Field label={t('huid')} value={f.huid} onChange={e => set({ huid: e.target.value.toUpperCase() })} help={t('huidHelp')} error={tried && problems.huid ? t('bad_huid') : undefined} maxLength={100} autoCapitalize="characters" autoComplete="off" />}{f.result === 'skip' ? why('whySkip') : f.result === 'sent' && note}</>}
-    {s === 'call' && <>{choose('customerSaid', 'three', [['informed', 'informed'], ['no_answer', 'noAnswer'], ['later', 'callLater']])}{f.result === 'later' && <DateField label={t('callOn')} min={today()} value={f.on} onChange={on => set({ on })} error={tried && problems.on ? t('need_date') : undefined} />}{f.result && note}</>}
-    {s === 'deliver' && note}
+    {s === 'deliver' && <>{note}<p className="help">{t('somethingWrong')} <button type="button" className="link" onClick={onReturn}>{t('backToKarigar')}</button></p></>}
     {after}<footer>{more}<ErrorNote code={error} /><Btn kind="main" busy={busy}>{t(`oact.${s}`)}</Btn></footer></form>;
 }
-function CancelForm({ id, word, onBack, onDirty, onDone, onMissed }: { id: string; word: Key; onBack: () => void; onDirty: (d: boolean) => void; onDone: () => Promise<void>; onMissed: () => void }) {
+/** Asks why, before the order is cancelled or the item goes to the karigar again. */
+function ReasonForm({ id, what, word, onBack, onDirty, onDone, onMissed }: { id: string; what: 'cancel' | 'return'; word: Key; onBack: () => void; onDirty: (d: boolean) => void; onDone: () => Promise<void>; onMissed: () => void }) {
   const { busy, error, save } = useSave(), [tried, setTried] = useState(false), [reason, setReason] = useState(''); useEffect(() => { onDirty(!!reason && !busy); }, [reason, busy, onDirty]);
-  const send = () => { setTried(true); if (!reason.trim()) return void showProblem(); void save(async () => { try { await post(`/orders/${id}/cancel`, { reason }); } catch (e) { onMissed(); throw e; } await onDone(); }); };
-  return <form className="stepform" noValidate onSubmit={onSubmit(send)}><h3>{t(word)}</h3><Area label={t('whyCancel')} value={reason} rows={2} maxLength={300} autoFocus onChange={e => setReason(e.target.value)} error={tried && !reason.trim() ? t('need_note') : undefined} />
-    <footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onBack}>{t('goBack')}</Btn><Btn kind="danger" busy={busy}>{t(word)}</Btn></footer></form>;
+  const send = () => { setTried(true); if (!reason.trim()) return void showProblem(); void save(async () => { try { await post(`/orders/${id}/${what}`, { reason }); } catch (e) { onMissed(); throw e; } await onDone(); }); };
+  return <form className="stepform" noValidate onSubmit={onSubmit(send)}><h3>{t(word)}</h3><Area label={t(what === 'return' ? 'whatIsWrong' : 'whyCancel')} value={reason} rows={2} maxLength={300} autoFocus onChange={e => setReason(e.target.value)} error={tried && !reason.trim() ? t('need_note') : undefined} />
+    <footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onBack}>{t('goBack')}</Btn><Btn kind={what === 'return' ? 'main' : 'danger'} busy={busy}>{t(word)}</Btn></footer></form>;
 }
 
 /* ---------- Makers ---------- */
 const okMobile = (m: string) => /^(\d{10})?$/.test(m);
 function NewMaker({ company, onAdded, onClose }: { company: string; onAdded: (id: string) => Promise<void>; onClose: () => void }) {
-  const { busy, error, save } = useSave(), [kind, setKind] = useState<MakerKind>('karigar'), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [tried, setTried] = useState(false);
-  const add = () => { setTried(true); if (!name.trim() || !okMobile(mobile)) return; void save(async () => { const { id } = await post<{ id: string }>('/makers', { company, kind, name, mobile }); await onAdded(id); }); };
+  const { busy, error, save } = useSave(), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [tried, setTried] = useState(false);
+  const add = () => { setTried(true); if (!name.trim() || !okMobile(mobile)) return; void save(async () => { const { id } = await post<{ id: string }>('/makers', { company, kind: 'karigar', name, mobile }); await onAdded(id); }); };
   // Not a form of its own, because it can be inside one.
-  return <div className="newkarigar" onKeyDown={e => { const x = e.target as HTMLInputElement; if (e.key === 'Enter' && x.tagName === 'INPUT') { e.preventDefault(); if (x.type !== 'radio') add(); } }}><Buttons<MakerKind> look="two-big" label={t('karigarOrSupplier')} options={(['karigar', 'supplier'] as const).map(value => ({ value, label: t(value) }))} value={[kind]} onChange={([k]) => setKind(k!)} />
-    <div className="two"><Field label={t('makerName')} value={name} onChange={e => setName(e.target.value)} error={tried && !name.trim() ? t('required') : undefined} maxLength={80} autoFocus autoComplete="off" /><Field label={t('mobileOptional')} value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} error={tried && !okMobile(mobile) ? t('mobile10') : undefined} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" /></div>
+  return <div className="newkarigar" onKeyDown={e => { const x = e.target as HTMLInputElement; if (e.key === 'Enter' && x.tagName === 'INPUT') { e.preventDefault(); add(); } }}><div className="two"><Field label={t('makerName')} value={name} onChange={e => setName(e.target.value)} error={tried && !name.trim() ? t('required') : undefined} maxLength={80} autoFocus autoComplete="off" /><Field label={t('mobileOptional')} value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} error={tried && !okMobile(mobile) ? t('mobile10') : undefined} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" /></div>
     <ErrorNote code={error} /><div className="row end"><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn type="button" kind="main" busy={busy} onClick={add}>{t('add')}</Btn></div></div>;
 }
 function Makers({ company, onClose, onChanged }: { company: string; onClose: () => void; onChanged: () => Promise<unknown> }) {
@@ -194,5 +188,5 @@ function Makers({ company, onClose, onChanged }: { company: string; onClose: () 
     {adding ? <NewMaker company={company} onClose={() => setAdding(false)} onAdded={async () => { await reload(); setAdding(false); say('saved'); }} /> : <div><Btn icon="plus" onClick={() => setAdding(true)}>{t('addMaker')}</Btn></div>}
     {!data ? <Waiting error={error} retry={reload} /> : !data.length ? !adding && <p className="help">{t('noMakers')}</p> : <ul className="karigars">{data.map(m => edit?.id === m.id ? <li key={m.id} className="editing"><div className="two"><Field label={t('makerName')} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} maxLength={80} autoComplete="off" /><Field label={t('mobileOptional')} value={edit.mobile ?? ''} onChange={e => setEdit({ ...edit, mobile: e.target.value.replace(/\D/g, '') })} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" /></div>
         <Switch label={t('makerOn')} help={t('karigarOnHelp')} checked={edit.active} onChange={active => setEdit({ ...edit, active })} /><ErrorNote code={problem} /><div className="row end"><Btn disabled={busy} onClick={() => { setEdit(undefined); setError(undefined); }}>{t('cancel')}</Btn><Btn kind="main" busy={busy} onClick={store}>{t('save')}</Btn></div></li>
-      : <li key={m.id}><span><b>{m.name}</b><small>{[t(m.kind), m.mobile, m.items ? t(m.items === 1 ? 'hasOneOrder' : 'hasOrdersN', { n: m.items }) : t('hasNoOrders')].filter(Boolean).join(', ')}</small></span>{!m.active && <Status tone="plain">{t('switchedOff')}</Status>}<Btn aria-label={`${t('edit')}: ${m.name}`} disabled={!!edit} onClick={() => setEdit(m)}>{t('edit')}</Btn></li>)}</ul>}</div></Drawer>;
+      : <li key={m.id}><span><b>{m.name}</b><small>{[m.kind === 'supplier' && t('supplier'), m.mobile, m.items ? t(m.items === 1 ? 'hasOneOrder' : 'hasOrdersN', { n: m.items }) : t('hasNoOrders')].filter(Boolean).join(', ')}</small></span>{!m.active && <Status tone="plain">{t('switchedOff')}</Status>}<Btn aria-label={`${t('edit')}: ${m.name}`} disabled={!!edit} onClick={() => setEdit(m)}>{t('edit')}</Btn></li>)}</ul>}</div></Drawer>;
 }
