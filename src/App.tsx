@@ -95,12 +95,31 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   list.push('settings');
   return list;
 }
-/** The menu in groups, so it is easy to scan. */
 const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'reports', 'staff', 'log', 'settings'];
+/** The menu in groups, so it stays short. Only one group is open at a time. */
+const GROUPS: { id: 'groupSales' | 'groupWork' | 'groupManage'; icon: IconName; pages: IconName[] }[] = [
+  { id: 'groupSales', icon: 'store', pages: ['customers', 'inquiries', 'products'] },
+  { id: 'groupWork', icon: 'tasks', pages: ['tasks', 'repairs', 'orders'] },
+  { id: 'groupManage', icon: 'staff', pages: ['reports', 'staff', 'log', 'settings'] },
+];
 /** The five buttons at the bottom of a phone. The other pages stay in the menu. */
 const TABS: IconName[] = ['dashboard', 'inquiries', 'tasks', 'repairs', 'orders', 'customers', 'products', 'reports', 'settings'];
 /** Pages that work today. The others are marked "Soon" in the menu. */
 const BUILT: IconName[] = ORDER;
+
+/** Someone with only a few pages sees them all at once. A group with one page is shown as that page. */
+function SideMenu({ menu, page, onGo }: { menu: IconName[]; page?: IconName; onGo: () => void }) {
+  const mine = GROUPS.find(g => page && g.pages.includes(page))?.id, [open, setOpen] = useState<string | undefined>(mine);
+  useEffect(() => { if (mine) setOpen(mine); }, [mine, page]);
+  const link = (m: IconName) => <a key={m} href={'#' + m} title={t(m as Key)} aria-current={m === page ? 'page' : undefined} onClick={onGo}><Icon name={m} /><span>{t(m as Key)}</span>{!BUILT.includes(m) && <small className="soon">{t('soon')}</small>}</a>;
+  const pages = ORDER.filter(m => menu.includes(m));
+  if (pages.length <= 6) return <nav aria-label={t('menu')}>{pages.map(link)}</nav>;
+  return <nav aria-label={t('menu')}>{pages.includes('dashboard') && link('dashboard')}
+    {GROUPS.map(g => { const own = g.pages.filter(m => pages.includes(m)), shown = open === g.id; if (own.length < 2) return own.map(link);
+      return <div key={g.id} className={`navgroup${shown ? '' : ' shut'}${mine === g.id ? ' here' : ''}`}>
+        <button type="button" aria-expanded={shown} aria-controls={g.id} onClick={() => setOpen(shown ? undefined : g.id)}><Icon name={g.icon} /><span>{t(g.id)}</span><Icon name="down" /></button>
+        <div id={g.id} role="group" aria-label={t(g.id)}>{own.map(link)}</div></div>; })}</nav>;
+}
 
 function PlaceMenu({ me, company, place, setPlace }: { me: Me; company: Company; place: Place; setPlace: (p: Place) => void }) {
   const logo = logoOf(me, company.id), branch = place.branch === 'all' ? t('allBranches') : company.branches.find(b => b.id === place.branch)?.name;
@@ -144,7 +163,7 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   const title = page && <div className="now"><div><h1>{t(page === 'staff' && sub === 'add' ? 'addEmployee' : page as Key)}</h1><p>{t(page === 'dashboard' && !isBoss(me) ? me.user.role === 'Viewer' ? 'teamWorkInfo' : 'myWorkInfo' : page === 'settings' && me.user.role === 'Owner' ? 'settingsOwner' : `${page}Info` as Key)}</p></div></div>;
   return <div className={`shell app${small ? ' small' : ''}${open ? ' open' : ''}${page === 'settings' || page === 'log' ? ' plain' : ''}`}>
     <aside className="side"><div className="firmtop"><span className="seal"><Mark small /></span><p><b>{company.name}</b><small>{t(me.user.role)}</small></p></div>
-      <nav aria-label={t('menu')}>{ORDER.filter(m => menu.includes(m)).map(m => <a key={m} href={'#' + m} title={t(m as Key)} aria-current={m === page ? 'page' : undefined} onClick={() => setOpen(false)}><Icon name={m} /><span>{t(m as Key)}</span>{!BUILT.includes(m) && <small className="soon">{t('soon')}</small>}</a>)}</nav>
+      <SideMenu menu={menu} page={page} onGo={() => setOpen(false)} />
       <button type="button" className="fold" aria-label={t(small ? 'openMenu' : 'foldMenu')} title={t(small ? 'openMenu' : 'foldMenu')} onClick={fold}><Icon name="panel" /><span>{t('foldMenu')}</span></button>
       <button type="button" className="exit" aria-label={t('logout')} title={t('logout')} onClick={() => leave(logout)}><Icon name="logout" /><span>{t('logout')}</span></button>
       <button type="button" className="me" disabled={!!me.openedBy} title={`${me.user.name}, ${t('logsInAs')} ${me.user.username}. ${t('idleNow', { n: me.idle })}`} onClick={() => { setOpen(false); location.hash = 'settings/idle'; }}><Avatar name={me.user.name} /><p><b>{me.user.name}</b><small>{t(me.user.role)}{!me.openedBy && <em><Icon name="clock" />{me.idle} min</em>}</small></p></button></aside>

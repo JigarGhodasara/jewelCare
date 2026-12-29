@@ -12,6 +12,16 @@
 .app .side nav a[aria-current] { background: var(--menu-on); color: var(--menu-on-text); } .app .side nav a[aria-current] .icon { color: inherit; } .app .side :focus-visible { outline-color: var(--menu-text); outline-offset: -2px; }
 .app .exit { color: var(--menu-exit); } .app .exit:hover { background: var(--menu-hover); } .app .me { border-color: var(--menu-line); color: inherit; } .app .me small { color: inherit; opacity: .85; }
 :root[data-theme=wine] .app .firmtop b { color: #fff; } :root[data-theme=wine] .app .me .avatar { background: #fff; color: #641b35; }
+/* Menu groups: a click on the name opens its pages. The narrow menu has only icons, so there every page is shown, with a line between groups. */
+.navgroup > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--menu-text); font-size: 14.5px; font-weight: 600; text-align: left; transition: background-color .15s; } .navgroup > button:hover { background: var(--menu-hover); }
+.navgroup > button span { flex: 1; } .navgroup > button .icon { width: 19px; height: 19px; } .navgroup > button .icon:last-child { width: 16px; height: 16px; opacity: .75; transition: rotate .18s; } .navgroup:not(.shut) > button .icon:last-child { rotate: 180deg; }
+.navgroup.here.shut > button { background: var(--menu-hover); } .navgroup > div { display: grid; gap: 2px; padding: 2px 0 6px; }
+@media (min-width: 1081px) { .app:not(.small) .navgroup.shut > div { display: none; } .app:not(.small) .navgroup a { min-height: 36px; padding-left: 43px; } .app:not(.small) .navgroup a .icon { display: none; } }
+@media (max-width: 820px) { .navgroup.shut > div { display: none; } .app .side .navgroup a[href] { padding-left: 43px !important; } .navgroup a .icon { display: none; } .navgroup > button { min-height: 44px; } }
+@media (min-width: 821px) and (max-width: 1080px) { .navgroup > button { display: none; } .navgroup > div { padding: 5px 0 0; border-top: 1px solid var(--menu-line); } .app .side nav a { min-height: 36px; } }
+@media (min-width: 821px) { .app.small .navgroup > button { display: none; } .app.small .navgroup > div { padding: 5px 0 0; border-top: 1px solid var(--menu-line); } .app.small .side nav a { min-height: 36px; } }
+@media (min-width: 821px) and (max-height: 700px) { .app.small .side nav a { min-height: 30px; } .app.small .side nav { gap: 3px; } }
+@media (min-width: 821px) and (max-width: 1080px) and (max-height: 700px) { .app .side nav a { min-height: 30px; } .app .side nav { gap: 3px; } }
 .tabbar { display: none; }
 .app dialog::backdrop { background: rgb(24 16 18 / .5); }
 
