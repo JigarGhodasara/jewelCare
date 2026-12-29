@@ -18,5 +18,5 @@
 /* The tasks, in groups by priority */
 .workbox .taskgroup { display: block; padding: 4px 0 0; border: 0; } .workbox .taskgroup + .taskgroup { padding-top: 12px; }
 .taskgroup h3 { display: flex; align-items: center; margin: 0 20px; padding: 6px 12px; border-radius: 8px; background: var(--off-bg); color: var(--off); font-size: 14px; font-weight: 600; } .taskgroup h3 span { margin-left: auto; } .taskgroup.urgent h3 { background: var(--bad-bg); color: var(--bad); } .taskgroup.high h3 { background: var(--warn-bg); color: var(--warn); }
-.app .workbox .taskgroup ul { margin-top: 0; border-top: 0; } .tasks-box .count { background: var(--fill); color: #fff; }
+.workbox, .taskgroup { scroll-margin-top: 72px; } .app .workbox .taskgroup ul { margin-top: 0; border-top: 0; } .tasks-box .count { background: var(--fill); color: #fff; }
 @media (max-width: 640px) { .taskgroup h3 { margin-inline: 16px; } .app .workbox .taskgroup ul { margin-inline: 16px; } }
