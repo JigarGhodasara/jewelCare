@@ -27,7 +27,14 @@ export function useLive(reload: () => Promise<void>) {
 }
 
 /** After a form is refused, shows the first problem even when it is above or below the screen. */
-export const showProblem = () => setTimeout(() => document.querySelector('.drawer .error')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+export const showProblem = () => setTimeout(() => document.querySelector('.drawer .error, .assign .error')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+
+/** True while the window is at least this wide, for pages that then show a second column. */
+export function useWide(px: number) {
+  const [wide, set] = useState(() => matchMedia(`(min-width: ${px}px)`).matches);
+  useEffect(() => { const m = matchMedia(`(min-width: ${px}px)`), f = () => set(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [px]);
+  return wide;
+}
 
 export type Tone = 'late' | 'due' | 'good' | 'check' | 'plain';
 export const Status = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={'status ' + tone}>{children}</span>;

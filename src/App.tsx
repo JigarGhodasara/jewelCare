@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import { ApiError, api, enter, whenFull, type Full, hasModule, whenSignedOut, type Company, type Me } from './api.ts';
 import { t, type Key } from './words.ts';
 import { Login, NewPassword, Select, rememberShop, type Place } from './pages/Entry.tsx';
-import { Mark, Name } from './Logo.tsx';
+import { Mark } from './Logo.tsx';
 import { Customers } from './pages/Customers.tsx';
 import { Inquiries } from './pages/Inquiries.tsx';
 import { Products } from './pages/Products.tsx';
@@ -19,6 +19,7 @@ import { Tasks } from './pages/Tasks.tsx';
 import { AddStaff, Staff } from './pages/Staff.tsx';
 import { FullDialog, Notices } from './Notices.tsx';
 import './look.css';
+import './panel.css';
 import { useToast, Avatar, Confirm, FindBox, Icon, Menu, MenuItem, Pick, Toasts, Waiting, unsaved, type IconName } from './ui.tsx';
 
 const savedPlace = (): Place | null => { try { return JSON.parse(sessionStorage.getItem('place') ?? 'null'); } catch { return null; } };
@@ -96,6 +97,8 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
 }
 /** The menu in groups, so it is easy to scan. */
 const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'reports', 'staff', 'log', 'settings'];
+/** The five buttons at the bottom of a phone. The other pages stay in the menu. */
+const TABS: IconName[] = ['dashboard', 'inquiries', 'tasks', 'repairs', 'orders', 'customers', 'products', 'reports', 'settings'];
 /** Pages that work today. The others are marked "Soon" in the menu. */
 const BUILT: IconName[] = ORDER;
 
@@ -139,8 +142,8 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   else content = <><div className="card empty"><i className="tile"><Icon name={page ?? 'shield'} /></i><div><h2>{t(page ? 'notBuilt' : 'nothing')}</h2><p>{t(page ? 'notBuiltHelp' : 'nothingHelp')}</p></div></div></>;
   // The name of the open page is in the top bar, and on a phone above the page. Only one of the two is shown.
   const title = page && <div className="now"><div><h1>{t(page === 'staff' && sub === 'add' ? 'addEmployee' : page as Key)}</h1><p>{t(page === 'dashboard' && !isBoss(me) ? me.user.role === 'Viewer' ? 'teamWorkInfo' : 'myWorkInfo' : page === 'settings' && me.user.role === 'Owner' ? 'settingsOwner' : `${page}Info` as Key)}</p></div></div>;
-  return <div className={`shell${small ? ' small' : ''}${open ? ' open' : ''}`}>
-    <aside className="side"><p className="brand"><Mark small /><Name /></p>
+  return <div className={`shell app${small ? ' small' : ''}${open ? ' open' : ''}${page === 'settings' || page === 'log' ? ' plain' : ''}`}>
+    <aside className="side"><div className="firmtop"><span className="seal"><Mark small /></span><p><b>{company.name}</b><small>{t(me.user.role)}</small></p></div>
       <nav aria-label={t('menu')}>{ORDER.filter(m => menu.includes(m)).map(m => <a key={m} href={'#' + m} title={t(m as Key)} aria-current={m === page ? 'page' : undefined} onClick={() => setOpen(false)}><Icon name={m} /><span>{t(m as Key)}</span>{!BUILT.includes(m) && <small className="soon">{t('soon')}</small>}</a>)}</nav>
       <button type="button" className="fold" aria-label={t(small ? 'openMenu' : 'foldMenu')} title={t(small ? 'openMenu' : 'foldMenu')} onClick={fold}><Icon name="panel" /><span>{t('foldMenu')}</span></button>
       <button type="button" className="exit" aria-label={t('logout')} title={t('logout')} onClick={() => leave(logout)}><Icon name="logout" /><span>{t('logout')}</span></button>
@@ -150,6 +153,7 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
       {title}
       <PlaceMenu me={me} company={company} place={place} setPlace={choose} /></header>
       <main className="body">{title}<Notices me={me} company={company} place={place} reload={reload} logout={() => leave(logout)} />{content}</main></div>
+    <nav className="tabbar" aria-label={t('menu')}>{TABS.filter(m => menu.includes(m)).slice(0, 5).map(m => <a key={m} href={'#' + m} aria-current={m === page ? 'page' : undefined}><Icon name={m} />{t(m !== 'dashboard' ? m as Key : isBoss(me) ? 'home' : 'todayTab')}</a>)}</nav>
     {leaving && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => { unsaved.clear(); setLeaving(undefined); leaving(); }} onClose={() => setLeaving(undefined)} />}
   </div>;
 }
