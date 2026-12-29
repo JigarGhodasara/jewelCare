@@ -89,7 +89,7 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   // Everybody who works with inquiries, repairs or orders uses the same list of customers.
   if ((['customers', 'repairs', 'orders'] as const).some(a => me.rights[a].includes('view') && hasModule(company, branch, a))) list.push('customers');
   for (const area of ['customers', 'products', 'tasks', 'repairs', 'orders', 'reports'] as const)
-    if (me.rights[area].includes('view') && hasModule(company, branch, area === 'reports' || area === 'products' ? 'customers' : area)) list.push(area === 'customers' ? 'inquiries' : area);
+    if (me.rights[area].includes('view') && (area === 'products' ? hasModule(company, branch, 'customers') || hasModule(company, branch, 'orders') : hasModule(company, branch, area === 'reports' ? 'customers' : area))) list.push(area === 'customers' ? 'inquiries' : area);
   if (isBoss(me)) list.push('staff');
   if (me.user.role === 'Owner') list.push('log');
   list.push('settings');

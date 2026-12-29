@@ -29,7 +29,7 @@ export interface Chosen { id: string; name: string | null; mobile: string | null
 export type Result = 'open' | 'bought' | 'not';
 export type Reason = 'price' | 'design' | 'size' | 'stock' | 'looking' | 'back' | 'other';
 export type Item = 'ring' | 'necklace' | 'earrings' | 'bangles' | 'chain' | 'mangalsutra' | 'pendant' | 'other';
-/** A product of the company's own list, as it is shown in an inquiry. */
+/** A product of the company's own list, as it is shown in an inquiry or an order. */
 export interface Shown { id: string; name: string; category: string; purity: string }
 export interface Visit {
   id: string; branch: string; who: Person; helper: Person | null; startedAt: string; closedAt: string | null; result: Result; reason: Reason | null; reasonNote: string | null; tagNo: string | null; billNo: string | null; amount: number | null;
@@ -57,7 +57,7 @@ export type Purity = '22K' | '18K' | '14K' | 'silver' | 'other';
 export type OrderStage = 'send' | 'maker' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'delivered' | 'cancelled';
 export type MakerKind = 'karigar' | 'supplier';
 export interface Order {
-  id: string; number: string; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; purity: Purity; purityNote: string | null; size: string | null; details: string | null; weight: number; weightMade: number | null; deliverOn: string; advance: number | null; stage: OrderStage; who: Person;
+  id: string; number: string; /** The number of the whole order, which can have several products. */ orderNo: string; line: number; /** Empty in orders from before the product list. */ product: string | null; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; purity: Purity; purityNote: string | null; size: string | null; details: string | null; weight: number; weightMade: number | null; deliverOn: string; advance: number | null; stage: OrderStage; who: Person;
   maker: { id: string; kind: MakerKind; name: string; mobile: string | null } | null; makerDue: string | null; billNo: string | null; markSent: string | null; huid: string | null; callOn: string | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
   can: Record<'send' | 'receive' | 'verify' | 'purchase' | 'hallmark' | 'call' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
