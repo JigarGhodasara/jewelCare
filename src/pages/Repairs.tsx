@@ -175,11 +175,11 @@ function Karigars({ company, onClose, onChanged }: { company: string; onClose: (
 /* ---------- The slip for the customer ---------- */
 function Slip({ r, shop, branch, onDone }: { r: Full; shop: string; branch: string; onDone: () => void }) {
   const receiver = r.steps.find(s => s.step === 'received');
-  return <SlipPaper title={t('repairSlip')} number={r.number} name={r.name} shop={shop} branch={branch} photo={r.photos[0]} note={t('slipNote')} onDone={onDone} rows={[['receivedOn', slipTime(receiver?.at ?? r.createdAt)], ['customer', r.name], ['mobile', r.mobile],
+  return <SlipPaper title={t('repairSlip')} number={r.number} name={r.name} shop={shop} branch={branch} photos={r.photos.slice(0, 1)} note={t('slipNote')} onDone={onDone} rows={[['receivedOn', slipTime(receiver?.at ?? r.createdAt)], ['customer', r.name], ['mobile', r.mobile],
     ['item', r.itemNote && r.item !== 'other' ? `${t(`item.${r.item}`)}, ${r.itemNote}` : itemName(r)], ['weight', grams(r.weight)], ['workNeeded', workWords(r)], ['promisedDate', slipDay(r.promisedOn)], ['receivedBy', receiver?.who ?? r.who.name]]} />;
 }
 /** Only seen on paper: the print window can also save it as a PDF. Used by repairs and orders. */
-export function SlipPaper({ title, number, name, shop, branch, rows, photo, note, onDone }: { title: string; number: string; name: string; shop: string; branch: string; rows: [Key, string][]; photo?: string; note: string; onDone: () => void }) {
+export function SlipPaper({ title, number, name, shop, branch, rows, photos, note, onDone }: { title: string; number: string; name: string; shop: string; branch: string; /** The number is for a word such as "Item 1". */ rows: [Key, string, number?][]; photos: string[]; note: string; onDone: () => void }) {
   const root = useMemo(() => { const e = document.createElement('div'); e.className = 'slip'; return e; }, []);
   useEffect(() => {
     let off = false; document.body.append(root); const page = document.title; document.title = `${number} ${name}`;
@@ -187,7 +187,7 @@ export function SlipPaper({ title, number, name, shop, branch, rows, photo, note
     return () => { off = true; document.title = page; root.remove(); };
   }, []); // eslint-disable-line
   return createPortal(<article><header><div><h1>{shop}</h1><p>{branch}</p></div><div><small>{title}</small><b>{number}</b></div></header>
-    <div className="slipbody"><table><tbody>{rows.map(([k, v]) => <tr key={k}><th>{t(k)}</th><td>{v}</td></tr>)}</tbody></table>{photo && <img src={'/api/v1/tenant/photos/' + photo} alt="" />}</div>
+    <div className="slipbody"><table><tbody>{rows.map(([k, v, n]) => <tr key={k + (n ?? '')}><th>{t(k, { n: n ?? '' })}</th><td>{v}</td></tr>)}</tbody></table>{photos.length > 0 && <div className="slipphotos">{photos.slice(0, 4).map(p => <img key={p} src={'/api/v1/tenant/photos/' + p} alt="" />)}</div>}</div>
     <footer><p>{note}</p><div><span>{t('signCustomer')}</span><span>{t('signShop')}</span></div></footer></article>, root);
 }
 export const slipDay = (d: string) => new Date(d + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
