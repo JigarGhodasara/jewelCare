@@ -47,35 +47,28 @@ const branchOf = (place: Place) => place.branch === 'all' ? '' : place.branch;
 export function Staff({ me, sub, place }: { me: Me; sub?: string; place: Place }) {
   const list = useLoad<StaffList>('/staff'), { data } = list, roles = sub === 'rights';
   if (sub && !roles) return <><BackLink /><Person key={sub} id={sub} me={me} places={data?.places ?? []} changed={list.reload} /></>;
-  return <><div className="bar"><nav className="tabs" aria-label={t('staff')}><a href="#staff" aria-current={roles ? undefined : 'page'}><Icon name="staff" />{t('employees')}</a><a href="#staff/rights" aria-current={roles ? 'page' : undefined}><Icon name="shield" />{t('roleRights')}</a></nav>
-      {viewOnly(me, place) ? <Btn kind="main" icon="plus" disabled title={t('ended')}>{t('addEmployee')}</Btn> : <a className="btn main" href="#staff/add"><Icon name="plus" />{t('addEmployee')}</a>}</div>
-    {!data ? <Waiting error={list.error} retry={list.reload} /> : roles ? <RoleCard people={data.people} off={viewOnly(me, place)} /> : <><Summary me={me} place={place} data={data} /><People key={place.company + place.branch} me={me} place={place} data={data} /></>}</>;
-}
-/** The numbers an Owner needs before adding someone. */
-function Summary({ me, place, data }: { me: Me; place: Place; data: StaffList }) {
-  const branches = me.companies.find(c => c.id === place.company)!.branches.filter(b => place.branch === 'all' || b.id === place.branch), rows = branches.map(b => ({ name: b.name, ...placeOf(data, b.id) }));
-  const off = data.people.filter(p => !p.active && worksHere(me, place, branchOf(place))(p)).length, active = data.people.filter(p => p.active && worksHere(me, place, branchOf(place))(p)).length;
-  return <section className="card sums"><div><span>{t('activeEmployees')}</span><b>{active}</b></div><div><span>{t('switchedOff')}</span><b>{off}</b></div><div><span>{t('placesLeft')}</span><b>{rows.reduce((n, r) => n + leftOf(r), 0)}</b></div>
-    <div className="usages">{rows.map(r => <div className="usage" key={r.branch}><span><b>{r.name}</b> {t('placesUsed', { used: r.used, limit: r.limit })}</span><progress max={r.limit} value={Math.min(r.used, r.limit)} aria-hidden="true" /></div>)}</div></section>;
+  const here = data?.people.filter(p => p.active && worksHere(me, place, branchOf(place))(p)).length ?? 0, room = me.companies.find(c => c.id === place.company)!.branches.filter(b => place.branch === 'all' || b.id === place.branch).reduce((n, b) => n + (data ? leftOf(placeOf(data, b.id)) : 0), 0);
+  return <><div className="lead-row"><div><h2>{data && `${t(here === 1 ? 'employees1' : 'employeesN', { n: here })}, ${t(room === 1 ? 'placesLeft1' : 'placesLeftN', { n: room })}`}</h2></div>
+      <div className="actions">{viewOnly(me, place) ? <Btn kind="main" icon="plus" disabled title={t('ended')}>{t('addEmployee')}</Btn> : <a className="btn main" href="#staff/add"><Icon name="plus" />{t('addEmployee')}</a>}</div></div>
+    <div className="bar stafftabs"><nav className="tabs" aria-label={t('staff')}><a href="#staff" aria-current={roles ? undefined : 'page'}><Icon name="staff" />{t('employees')}</a><a href="#staff/rights" aria-current={roles ? 'page' : undefined}><Icon name="shield" />{t('roleRights')}</a></nav></div>
+    {!data ? <Waiting error={list.error} retry={list.reload} /> : <div className={`staffpage ${roles ? 'on-roles' : 'on-people'}`}><People key={place.company + place.branch} me={me} place={place} data={data} /><RoleCard people={data.people} off={viewOnly(me, place)} /></div>}</>;
 }
 const NONE = { find: '', branch: '', role: '' as StaffRole | '', status: '' as 'active' | 'switchedOff' | '' };
 function People({ me, place, data }: { me: Me; place: Place; data: StaffList }) {
   const start = { ...NONE, branch: branchOf(place) }, [f, setF] = useState(start), set = (change: Partial<typeof NONE>) => setF({ ...f, ...change }), all = { value: '' as const, label: t('any') };
   const people = data.people.filter(p => p.name.toLowerCase().includes(f.find.trim().toLowerCase()) && worksHere(me, place, f.branch)(p) && (!f.role || p.role === f.role) && (!f.status || p.active === (f.status === 'active')));
-  if (!data.people.length) return <section className="card empty"><i className="tile"><Icon name="staff" /></i><p>{t('noStaff')}</p></section>;
-  return <section className="card flush"><div className="tools" role="search">
+  const [every, setEvery] = useState(false), few = 8, branches = me.companies.find(c => c.id === place.company)!.branches, counted = branches.filter(b => place.branch === 'all' || b.id === place.branch).map(b => ({ name: b.name, ...placeOf(data, b.id) }));
+  return <section className="card flush peoplecard"><header><h2>{t('employees')}</h2>{counted.map(r => <div className="usage" key={r.branch}><span>{counted.length > 1 && <b>{r.name}: </b>}{t('placesUsed', { used: r.used, limit: r.limit })}</span><progress max={r.limit} value={Math.min(r.used, r.limit)} aria-hidden="true" /></div>)}</header>
+    {!data.people.length ? <p className="nomatch">{t('noStaff')}</p> : <><div className="tools" role="search">
     <label className="find"><span className="hidden">{t('searchStaff')}</span><Icon name="search" /><input type="search" value={f.find} onChange={e => set({ find: e.target.value })} placeholder={t('searchStaff')} /></label>
-    <Pick label={t('branch')} value={f.branch} onChange={branch => set({ branch })} options={[all, ...me.companies.filter(c => c.id === place.company).flatMap(c => c.branches.map(b => ({ value: b.id, label: b.name })))]} />
+    {branches.length > 1 && <Pick label={t('branch')} value={f.branch} onChange={branch => set({ branch })} options={[all, ...branches.map(b => ({ value: b.id, label: b.name }))]} />}
     <Pick<StaffRole | ''> label={t('role')} value={f.role} onChange={role => set({ role })} options={[all, ...([...(data.people.some(p => p.role === 'Admin') ? ['Admin'] : []), ...EDITABLE_ROLES] as StaffRole[]).map(value => ({ value, label: t(value) }))]} />
     <Pick<'active' | 'switchedOff' | ''> label={t('status')} value={f.status} onChange={status => set({ status })} options={[all, { value: 'active', label: t('active') }, { value: 'switchedOff', label: t('switchedOff') }]} />
     {(f.find || f.branch !== start.branch || f.role || f.status) && <button type="button" className="link" onClick={() => setF(start)}>{t('clearFilters')}</button>}
     <p className="hidden" role="status">{t('showing', { n: people.length, all: data.people.length })}</p></div>
-    {!people.length ? <p className="nomatch">{t('noMatch')}</p> : <table className="people"><thead><tr><th scope="col">{t('fullName')}</th><th scope="col">{t('role')}</th><th scope="col">{t('worksAt')}</th><th scope="col">{t('status')}</th></tr></thead><tbody>
-    {people.map(p => <tr key={p.id} className={p.active ? '' : 'dim'}><th scope="row"><span className="person"><Avatar name={p.name} />{p.canEdit ? <a href={'#staff/' + p.id}>{p.name}</a> : <b>{p.name}</b>}</span></th>
-      <td>{t(p.role)}{p.ownRights && <> <Tag kind="gold">{t('specialRights')}</Tag></>}</td><td><Where names={branchNames(me, p.branches)} /></td><td><Tag kind={p.active ? 'good' : 'off'}>{t(p.active ? 'active' : 'switchedOff')}</Tag></td></tr>)}</tbody></table>}</section>;
+    {!people.length ? <p className="nomatch">{t('noMatch')}</p> : <ul>{(every ? people : people.slice(0, few)).map(p => <li key={p.id} className={p.active ? '' : 'dim'}><span className="grow"><b>{p.name}</b><small>{[t(p.role), p.ownRights && t('specialRights').toLowerCase(), !f.branch && branchNames(me, p.branches).join(', '), !p.active && t('switchedOff').toLowerCase()].filter(Boolean).join(', ')}</small></span>{p.canEdit && <a className="btn" href={'#staff/' + p.id} aria-label={`${t('edit')}: ${p.name}`}>{t('edit')}</a>}</li>)}</ul>}
+    {people.length > few && <button type="button" className="more" onClick={() => setEvery(!every)}>{every ? t('showFewer') : t('seeN', { n: people.length })}</button>}</>}</section>;
 }
-/** The first two branches, then a count, so every row keeps the same height. */
-const Where = ({ names }: { names: string[] }) => !names.length ? <span className="nil">-</span> : <span className="where" title={names.join(', ')}>{names.slice(0, 2).map((n, i, two) => <span key={i}>{n}{i < two.length - 1 && ', '}</span>)}{names.length > 2 && <> <b aria-hidden="true">+{names.length - 2}</b><span className="hidden">, {names.slice(2).join(', ')}</span></>}</span>;
 function RoleCard({ people, off }: { people: StaffItem[]; off: boolean }) {
   const say = useToast(), { data, error, reload } = useLoad<RoleRights>('/roles'), { busy, error: problem, save } = useSave();
   const [role, setRole] = useState<EditableRole>('Manager'), [drafts, setDrafts] = useState<Partial<RoleRights>>({});
@@ -85,15 +78,14 @@ function RoleCard({ people, off }: { people: StaffItem[]; off: boolean }) {
   const r = drafts[role] ?? data[role], set = (change: Partial<typeof r>) => setDrafts({ ...drafts, [role]: { ...r, ...change } });
   const discard = () => setDrafts(d => ({ ...d, [role]: undefined })), n = (x: EditableRole) => people.filter(p => p.active && p.role === x).length;
   return <div className="roles"><form className="card flush sheetcard" onSubmit={onSubmit(() => void save(async () => { await api('PUT', '/roles/' + role, r); await reload(); discard(); say('saved'); }))}>
-      <fieldset className="roletabs"><legend className="hidden">{t('role')}</legend>{EDITABLE_ROLES.map(x => <label key={x}><input type="radio" name="role" checked={x === role} onChange={() => setRole(x)} />
-        <span><i className="tile"><Icon name={ROLE_ICON[x]} /></i><span><span className="line"><b>{t(x)}</b>{differs(x) ? <em className="new">{t('notSaved')}</em> : <em>{t(n(x) === 1 ? 'onePerson' : 'manyPeople', { n: n(x) })}</em>}</span><small>{t(`${x}Help`)}</small></span></span></label>)}</fieldset>
+      <header><div><h2>{t('roleCan', { role: t(role) })}</h2><p className="help">{t(`${role}Help`)} {t(n(role) === 1 ? 'onePerson' : 'manyPeople', { n: n(role) })}.</p></div>
+        <fieldset className="segment"><legend className="hidden">{t('role')}</legend><div>{EDITABLE_ROLES.map(x => <label key={x}><input type="radio" name="role" checked={x === role} onChange={() => setRole(x)} /><span title={differs(x) ? t('notSaved') : undefined}>{t(x)}{differs(x) && <i className="dot"><em className="hidden">{t('notSaved')}</em></i>}</span></label>)}</div></fieldset></header>
       <fieldset className="plainset" disabled={off}><RightsTable rights={r.rights} onChange={rights => set({ rights })} />
       <div className="scope"><div><h3>{t('whoseWork')}</h3><p className="help">{t(r.scope === 'own' ? 'ownHelp' : 'teamHelp')}</p></div><Choice hideLabel label={t('whoseWork')} options={[{ value: 'own', label: t('own') }, { value: 'team', label: t('team') }]} value={r.scope} onChange={scope => set({ scope })} /></div></fieldset>
       {problem && <div className="pad"><ErrorNote code={problem} /></div>}<SaveRow changed={differs(role)} busy={busy} onDiscard={discard} /></form>
     <p className="rolenote"><Icon name="shield" />{t('bossRights')}</p></div>;
 }
 
-const ROLE_ICON = { Admin: 'shield', Manager: 'tasks', User: 'customers', Viewer: 'eye' } as const;
 export function AddStaff({ me, place }: { me: Me; place: Place }) {
   const say = useToast(), { data, error, reload } = useLoad<StaffList>('/staff'), { busy, error: problem, setError, save } = useSave(), [tried, setTried] = useState(false);
   const [f, setF] = useState({ name: '', mobile: '', username: '', password: '', role: 'User' as EditableRole, branch: '' });
@@ -117,10 +109,10 @@ export function AddStaff({ me, place }: { me: Me; place: Place }) {
         <Field label={t('username')} value={f.username} onChange={e => set({ username: e.target.value.trim() })} help={t('usernameHelp')} error={tried && bad.username ? t('usernameHelp') : undefined} maxLength={30} autoCapitalize="none" spellCheck={false} autoComplete="off" />
         <Field label={t('firstPassword')} type="password" value={f.password} onChange={e => set({ password: e.target.value })} help={t('firstPasswordHelp')} error={tried && bad.password ? t('weak_password') : undefined} maxLength={128} autoComplete="new-password" /></div></section>
       <section><h2>{t('roleAndPlace')}</h2>
-        <Choice look="cards" label={t('role')} options={EDITABLE_ROLES.map(value => ({ value, label: t(value), help: t(`${value}Help`), icon: ROLE_ICON[value] }))} value={f.role} onChange={role => set({ role })} />
+        <div className="rolepick"><Choice label={t('role')} options={EDITABLE_ROLES.map(value => ({ value, label: t(value) }))} value={f.role} onChange={role => set({ role })} /><p className="notes">{t(`${f.role}Help`)}</p></div>
         {here ? <div className="field"><b>{t('worksAt')}</b><p>{here.name}, {company.name}</p></div> : <BranchPick places={data.places} companies={[company]} value={f.branch} onChange={branch => set({ branch })} />}</section>
       <ErrorNote code={branch?.ended ? 'ended' : full ? 'staff_limit' : problem} /><div className="row end"><a className="btn quiet" href="#staff">{t('cancel')}</a><Btn kind="main" busy={busy} disabled={full || branch?.ended}>{t('addEmployee')}</Btn></div></form>
-    <section className="card plan"><h2>{t('staffLimit')}</h2>{(branch ? [branch] : company.branches).map(b => { const r = placeOf(data, b.id); return <div key={b.id}><p><b>{b.name}</b> {t('left', { n: leftOf(r) })}</p><progress max={r.limit} value={Math.min(r.used, r.limit)} aria-hidden="true" /></div>; })}<p className="help">{t('leftHelp')}</p></section></div>}</>;
+    <section className="card plan"><h2>{t('staffLimit')}</h2>{(branch ? [branch] : company.branches).map(b => { const r = placeOf(data, b.id); return <div key={b.id}><b className="big-n">{leftOf(r)}</b><p><b>{t('placesWord')}</b></p><small className="help">{b.name}, {t('placesUsed', { used: r.used, limit: r.limit })}</small><progress max={r.limit} value={Math.min(r.used, r.limit)} aria-hidden="true" /></div>; })}<p className="help">{t('leftHelp')}</p></section></div>}</>;
 }
 
 /** One person: where they work, what they can do, and their login. */
@@ -146,15 +138,19 @@ function Person({ id, me, places, changed: listChanged }: { id: string; me: Me; 
   };
   const normal = () => void save(async () => { await api('PUT', `/staff/${id}/rights`, { rights: null }); await refresh(); setRights(undefined); say('saved'); });
   const active = (on: boolean) => void save(async () => { try { await api('PUT', `/staff/${id}/active`, { active: on }); await refresh(); say('saved'); } finally { setAsking(false); } });
-  return <><section className="card profile" aria-label={p.name}><div className="who"><Avatar name={p.name} /><div><h2>{p.name}</h2><p><Tag kind="gold">{t(p.role)}</Tag><Tag kind={p.active ? 'good' : 'off'}>{t(p.active ? 'active' : 'switchedOff')}</Tag></p></div></div>
-      <dl><div><dt>{t('username')}</dt><dd>{p.username}</dd></div><div><dt>{t('mobile')}</dt><dd>{p.mobile}</dd></div></dl>
-      <div className="row"><Btn icon="key" aria-expanded={resetting} onClick={() => setResetting(!resetting)}>{t('resetPassword')}</Btn>
-        {p.active ? <Btn kind="danger" icon="power" onClick={() => setAsking(true)}>{t('switchOffYes')}</Btn> : <Btn icon="power" busy={busy} disabled={off} title={off ? t('ended') : undefined} onClick={() => active(true)}>{t('switchOn')}</Btn>}</div>
+  const base = p.roleRights, name = (a: Area, r: Right) => `${t(r)} ${t(areaWord(a)).toLowerCase()}`, list = (test: (a: Area, r: Right) => boolean) => AREAS.flatMap(a => USED[a].filter(r => test(a, r)).map(r => name(a, r)));
+  const more = base ? list((a, r) => rights[a].includes(r) && !base[a].includes(r)) : [], fewer = base ? list((a, r) => !rights[a].includes(r) && base[a].includes(r)) : [];
+  return <><div className="lead-row"><div><h2>{p.name}</h2></div><div className="actions"><Btn icon="key" aria-expanded={resetting} onClick={() => setResetting(!resetting)}>{t('resetPassword')}</Btn>
+        {p.active ? <Btn kind="danger" onClick={() => setAsking(true)}>{t('switchOffYes')}</Btn> : <Btn icon="power" busy={busy} disabled={off} title={off ? t('ended') : undefined} onClick={() => active(true)}>{t('switchOn')}</Btn>}</div></div>
+    <div className="personpage"><section className="card" aria-label={p.name}><div><h2>{p.ownRights ? t('withSpecial', { role: t(p.role) }) : t(p.role)}</h2><p className="help">{t('onlyFor', { name: p.name })}</p></div>
+      <dl><div><dt>{t('status')}</dt><dd><Tag kind={p.active ? 'good' : 'off'}>{t(p.active ? 'active' : 'switchedOff')}</Tag></dd></div><div><dt>{t('username')}</dt><dd>{p.username}</dd></div><div><dt>{t('mobile')}</dt><dd>{p.mobile}</dd></div></dl>
+      {([['alsoAllowed', more], ['notAllowed', fewer]] as const).map(([k, l]) => l.length > 0 && <div className="special" key={k}><h3>{t(k)}</h3><ul>{l.map(x => <li key={x}>{x}</li>)}</ul></div>)}
+      {p.ownRights && <Btn type="button" disabled={busy || off} onClick={normal}>{t('backToNormal')}</Btn>}
       {resetting && <ResetPassword id={id} done={() => setResetting(false)} />}</section>
     <form className="card flush sheetcard" onSubmit={onSubmit(saveAll)}><div className="pad"><BranchPick places={places} companies={me.companies} value={branches.length === 1 ? branches[0]! : ''} now={p.branches} onChange={b => setBranches([b])} />{branches.length > 1 && <p className="help">{t('worksAtNow', { names: branchNames(me, branches).join(', ') })}</p>}</div>
-      <fieldset className="plainset" disabled={off}>{p.roleRights ? <><header><div><h2>{t('personCan', { name: p.name })}</h2>{p.ownRights && <p className="help">{t('different')}</p>}</div>{p.ownRights && <button type="button" className="link" disabled={busy} onClick={normal}>{t('backToNormal')}</button>}</header><RightsTable rights={rights} base={p.roleRights} onChange={setRights} /></>
+      <fieldset className="plainset" disabled={off}>{p.roleRights ? <><header><div><h2>{t('personCan', { name: p.name })}</h2>{p.ownRights && <p className="help">{t('different')}</p>}</div></header><RightsTable rights={rights} base={p.roleRights} onChange={setRights} /></>
         : <div className="pad"><p className="notes"><Icon name="shield" /><span><b>{t('adminAll')}</b><br />{t('adminAllHelp')}</span></p></div>}</fieldset>
-      {problem && <div className="pad"><ErrorNote code={problem} /></div>}<SaveRow changed={branchesChanged || rightsChanged} busy={busy} onDiscard={discard} /></form>
+      {problem && <div className="pad"><ErrorNote code={problem} /></div>}<SaveRow changed={branchesChanged || rightsChanged} busy={busy} onDiscard={discard} /></form></div>
     {asking && <Confirm title={t('switchOffAsk', { name: p.name })} text={t('switchOffHelp')} yes={t('switchOffYes')} busy={busy} onYes={() => active(false)} onClose={() => setAsking(false)} />}</>;
 }
 function ResetPassword({ id, done }: { id: string; done: () => void }) {

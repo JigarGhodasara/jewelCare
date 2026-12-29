@@ -19,7 +19,7 @@ const roomy = matchMedia('(min-width: 861px)').matches;
 
 /** The bronze frame with the diamond, and a white tray for the form. */
 export function Frame({ children, corner }: { children: ReactNode; corner?: ReactNode }) {
-  return <div className="entry"><div className="story"><FacetPlan /><Gem /><p className="brand"><Mark /><Name /></p>
+  return <div className={ADMIN ? 'entry' : 'entry half'}><div className="story"><FacetPlan /><Gem /><p className="brand"><Mark /><Name /></p>
     <div className="tale"><p className="title">{t(ADMIN ? 'adminTitle' : 'storyTitle')}</p><p>{t(ADMIN ? 'adminText' : 'storyText')}</p></div></div>
     <main className="tray">{corner && <div className="corner">{corner}</div>}<div className="inner">{children}</div></main></div>;
 }

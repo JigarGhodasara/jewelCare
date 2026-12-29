@@ -5,7 +5,7 @@ import { Avatar, Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, 
 import { DateField } from '../calendar.tsx';
 import { CustomerPick } from '../customer.tsx';
 import { ProductPick } from '../product.tsx';
-import { Buttons, DayPick, Drawer, History, PhotoPicker, Photos, Sort, Status, showProblem, branchesOf, post, useLive, usePeople, where, WorkBtn, type Step, type Tone } from '../work.tsx';
+import { Buttons, DayPick, Drawer, History, PhotoPicker, Photos, Sort, Status, showProblem, branchesOf, post, useLive, usePeople, useWide, where, WorkBtn, type Step, type Tone } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 
@@ -50,18 +50,18 @@ export function Inquiries({ me, place }: { me: Me; place: Place }) {
   const [result, setResult] = useState<Result | ''>(''), [who, setWho] = useState(''), [find, setFind] = useState(''), [sort, setSort] = useState<[SortKey, boolean]>(['time', true]), [most, setMost] = useState(50);
   const [visit, setVisit] = useState<string>(), [call, setCall] = useState<Call>();
   const refresh = useMemo(() => async () => { await Promise.all([reload(), calls.reload()]); }, [reload, calls.reload]); useLive(refresh);
-  const people = useMemo(() => [...new Map((data ?? []).map(v => [v.who.id, v.who])).values()].sort((a, b) => a.name.localeCompare(b.name)), [data]), team = me.scope === 'team';
+  const people = useMemo(() => [...new Map((data ?? []).map(v => [v.who.id, v.who])).values()].sort((a, b) => a.name.localeCompare(b.name)), [data]), team = me.scope === 'team', wide = useWide(1240);
   const words = find.trim().toLowerCase(), some = (data ?? []).filter(v => (!who || v.who.id === who) && [v.name, v.mobile, v.billNo, v.tagNo, itemWords(v)].join(' ').toLowerCase().includes(words)), n = (r: Result) => some.filter(v => v.result === r).length;
   const key = (v: Visit) => sort[0] === 'time' ? v.startedAt : sort[0] === 'who' ? v.who.name : (v.name ?? '').toLowerCase() || '\uffff';
   const rows = some.filter(v => !result || v.result === result).sort((a, b) => key(a).localeCompare(key(b)) * (sort[1] ? -1 : 1)), head = (k: SortKey, label: Key) => <Sort k={k} now={sort[0]} down={sort[1]} onSort={(k, d) => setSort([k, d])}>{t(label)}</Sort>;
   const all = data?.length ?? 0, open = (data ?? []).filter(v => v.result === 'open').length;
   return <><div className="lead-row"><div><h2>{!all ? t('noInquiries') : t(all === 1 ? 'oneInquiry' : 'manyInquiries', { n: all })}{open > 0 && `, ${t('stillOpenN', { n: open })}`}</h2><p>{longDay(on)}</p></div>
-      <div className="actions"><DayPick value={on} onChange={d => { setOn(d); setMost(50); }} />{me.rights.customers.includes('add') && <NewInquiry me={me} place={place} onSaved={async () => { setOn(today()); await refresh(); }} />}</div></div>
-    <CallRow list={calls.data} team={team} onOpen={setCall} />
-    {!data ? <Waiting error={error} retry={reload} /> : <section className="card flush visits">
-        <div className="bar"><div className="filters" role="group" aria-label={t('result')}>{([['', 'all', some.length], ['bought', 'bought', n('bought')], ['not', 'not', n('not')], ['open', 'open', n('open')]] as const).map(([value, label, c]) => <button key={value} type="button" aria-pressed={result === value} onClick={() => setResult(value)}>{t(label)}<b>{c}</b></button>)}</div>
+      <div className="actions">{me.rights.customers.includes('add') && <NewInquiry me={me} place={place} onSaved={async () => { setOn(today()); await refresh(); }} />}</div></div>
+    {!wide && <CallRow list={calls.data} team={team} onOpen={setCall} />}
+    <div className="split">    {!data ? <Waiting error={error} retry={reload} /> : <section className="card flush visits">
+        <div className="bar"><div className="filters" role="group" aria-label={t('result')}>{([['', 'all', some.length], ['bought', 'bought', n('bought')], ['not', 'not', n('not')], ['open', 'open', n('open')]] as const).map(([value, label, c]) => <button key={value} type="button" aria-pressed={result === value} onClick={() => setResult(value)}>{t(label)}<b>{c}</b></button>)}</div><DayPick value={on} onChange={d => { setOn(d); setMost(50); }} /></div>
         <div className="tools" role="search"><label className="find"><span className="hidden">{t('searchInquiries')}</span><Icon name="search" /><input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder={t('searchInquiries')} /></label>
-          {team && people.length > 1 && <Pick label={t('employee')} value={who} onChange={setWho} options={[{ value: '', label: t('any') }, ...people.map(p => ({ value: p.id, label: p.name }))]} />}{(find || who) && <button type="button" className="link" onClick={() => { setFind(''); setWho(''); }}>{t('clearFilters')}</button>}</div></div>
+          {team && people.length > 1 && <Pick label={t('employee')} value={who} onChange={setWho} options={[{ value: '', label: t('any') }, ...people.map(p => ({ value: p.id, label: p.name }))]} />}{(find || who) && <button type="button" className="link" onClick={() => { setFind(''); setWho(''); }}>{t('clearFilters')}</button>}</div>
         {!rows.length ? <div className="none-yet"><i className="tile"><Icon name="inquiries" /></i><h3>{t(all ? 'noVisitsMatch' : 'noVisits')}</h3>{!all && on === today() && <p>{t('noVisitsHelp')}</p>}</div>
           : <table className="list"><thead><tr>{head('time', 'time')}{head('name', 'customer')}<th scope="col">{t('shown')}</th><th scope="col">{t('result')}</th><th scope="col">{t('details')}</th><th scope="col" className="sum">{t('amountRs')}</th>{team && head('who', 'employee')}</tr></thead><tbody>
             {rows.slice(0, most).map(v => { const [main, next] = detailOf(v); return <tr key={v.id}><th scope="row" className="at"><button type="button" className="open-row time" onClick={() => setVisit(v.id)}>{time(v.startedAt)}</button></th>
@@ -69,6 +69,7 @@ export function Inquiries({ me, place }: { me: Me; place: Place }) {
               <td className="stat"><Status tone={RESULT_TONE[v.result]}>{t(v.result)}</Status></td><td className="why">{v.result === 'open' ? !v.canEdit ? NONE : <span className="next">{t('finishVisit')}<Icon name="arrow" /></span> : <>{main || (next ? null : NONE)}{next && <small>{next}</small>}{v.amount !== null && <small className="amt">{money(v.amount)}</small>}</>}</td>
               <td className="sum">{v.amount !== null ? money(v.amount) : NONE}</td>{team && <td className="by">{v.who.name}{v.helper && <small>{t('withHelper', { name: v.helper.name })}</small>}</td>}</tr>; })}</tbody></table>}
         {rows.length > most && <div className="morerow"><span className="help">{t('showing', { n: most, all: rows.length })}</span><Btn onClick={() => setMost(most + 50)}>{t('showMore')}</Btn></div>}</section>}
+      {wide && <Calls list={calls.data} error={calls.error} retry={calls.reload} team={team} onOpen={setCall} />}</div>
     {visit && <VisitDrawer key={visit} id={visit} place={place} me={me} onClose={() => setVisit(undefined)} onChanged={refresh} />}
     {call && <CallDrawer call={call} onClose={() => setCall(undefined)} onChanged={refresh} />}</>;
 }
