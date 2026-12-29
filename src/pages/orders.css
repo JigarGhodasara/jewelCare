@@ -13,3 +13,6 @@
 .family li > div { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; } .family li > div > span:first-child { flex: 1; min-width: 0; }
 /* Two boxes side by side start at the same height, also when one has a line of help */
 .drawer .two:has(> .field > .help) { align-items: start; }
+/* One row of tabs, by step. The search has its own line, so the tabs always fit. */
+.app .card.flush.ordertabs > .bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .app .card.flush.ordertabs > .bar .tools { justify-content: flex-start; } .app .card.flush.ordertabs > .bar .tools .file { margin-left: auto; }
+@media (max-width: 640px) { .app .card.flush.ordertabs > .bar .filters { flex-wrap: wrap; } .lead-row:has(+ .ordertabs) .actions { flex-wrap: nowrap; } .lead-row:has(+ .ordertabs) .actions > * { flex: 1 1 0; } }

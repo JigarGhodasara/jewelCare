@@ -26,32 +26,32 @@ export function orderStatus(o: Order): [Tone, string] {
 }
 
 /* ---------- The page ---------- */
-type View = 'open' | 'late' | 'closed'; type SortKey = 'number' | 'name' | 'deliver';
-interface List { counts: Record<View | 'due' | 'orders', number>; stages: Record<OpenStage, number>; orders: Order[]; more: boolean }
+/** One row of tabs: all orders, or those at one step. */
+const TABS = ['', ...OPEN, 'delivered'] as const; type Tab = (typeof TABS)[number]; type SortKey = 'number' | 'name' | 'deliver';
+interface List { counts: Record<'all' | 'open' | 'late' | 'due' | 'orders', number>; stages: Record<Exclude<Tab, ''>, number>; orders: Order[]; more: boolean }
 export function Orders({ me, place }: { me: Me; place: Place }) {
-  const [view, setView] = useState<View>('open'), [stage, setStage] = useState<OpenStage | ''>(''), [who, setWho] = useState(''), [text, setText] = useState(''), [find, setFind] = useState(''), [sort, setSort] = useState<[SortKey, boolean]>(['deliver', false]), [page, setPage] = useState(0);
+  const [stage, setStage] = useState<Tab>(''), [who, setWho] = useState(''), [text, setText] = useState(''), [find, setFind] = useState(''), [sort, setSort] = useState<[SortKey, boolean]>(['deliver', false]), [page, setPage] = useState(0);
   const [open, setOpen] = useState<string>(), [adding, setAdding] = useState(false), [makers, setMakers] = useState(false), team = me.scope === 'team', { data: people = [] } = usePeople(place, 'orders');
   useEffect(() => { const id = setTimeout(() => { setFind(text.trim()); setPage(0); }, 250); return () => clearTimeout(id); }, [text]);
-  const down = view === 'closed' && sort[0] === 'deliver' ? !sort[1] : sort[1], query = `${where(place)}&view=${view}${stage && '&stage=' + stage}${who && '&who=' + who}${find && '&find=' + encodeURIComponent(find)}&sort=${sort[0]}${down ? '&down=1' : ''}`;
+  const down = stage === 'delivered' && sort[0] === 'deliver' ? !sort[1] : sort[1], query = `${where(place)}&view=${!stage ? 'all' : stage === 'delivered' ? 'closed' : 'open'}${stage && '&stage=' + stage}${who && '&who=' + who}${find && '&find=' + encodeURIComponent(find)}&sort=${sort[0]}${down ? '&down=1' : ''}`;
   const list = useLoad<List>(`/orders?${query}&page=${page}`), [last, setLast] = useState<List>(); useEffect(() => { if (list.data) setLast(list.data); }, [list.data]); // the old rows stay until the new ones arrive
   const data = list.data ?? (list.error ? undefined : last); useLive(list.reload);
-  const show = (v: View, s: OpenStage | '' = '') => { setView(v); setStage(s); setPage(0); }, head = (k: SortKey, label: Key) => <Sort k={k} now={sort[0]} down={down} onSort={k => { setSort([k, k === sort[0] ? !sort[1] : false]); setPage(0); }}>{t(label)}</Sort>;
-  const n = data?.counts.orders ?? 0, items = data?.counts.open ?? 0, asked = !!(find || who || stage);
+  const show = (s: Tab) => { setStage(s); setPage(0); }, head = (k: SortKey, label: Key) => <Sort k={k} now={sort[0]} down={down} onSort={k => { setSort([k, k === sort[0] ? !sort[1] : false]); setPage(0); }}>{t(label)}</Sort>;
+  const n = data?.counts.orders ?? 0, items = data?.counts.open ?? 0, asked = !!(find || who);
   return <><div className="lead-row"><div><h2>{data && [n ? t(n === 1 ? 'oneOrder' : 'manyOrders', { n }) : t('noOpenOrders'), items > n && t('nItems', { n: items }), data.counts.late > 0 && t('nLate', { n: data.counts.late }), data.counts.due > 0 && t('nDeliverToday', { n: data.counts.due })].filter(Boolean).join(', ')}</h2></div>
       <div className="actions">{team && me.rights.orders.includes('edit') && <WorkBtn me={me} place={place} module="orders" icon="staff" onClick={() => setMakers(true)}>{t('makers')}</WorkBtn>}{me.rights.orders.includes('add') && <WorkBtn me={me} place={place} module="orders" kind="main" icon="plus" onClick={() => setAdding(true)}>{t('newOrder')}</WorkBtn>}</div></div>
     {!data ? <Waiting error={list.error} retry={list.reload} /> : <>
-      <div className="card stages three" role="group" aria-label={t('stage')}>{OPEN.map(s => <button key={s} type="button" aria-pressed={stage === s} className={data.stages[s] ? '' : 'none'} onClick={() => stage === s ? show('open') : show('open', s)}><b>{data.stages[s]}</b><span>{t(`ostage.${s}`)}</span></button>)}</div>
-      <section className="card flush repairs">
-        <div className="bar"><div className="filters" role="group" aria-label={t('status')}>{(['open', 'late', 'closed'] as const).map(v => <button key={v} type="button" className={v === 'late' && data.counts.late ? 'alarm' : ''} aria-pressed={view === v} onClick={() => show(v)}>{t(`repairs.${v}`)}<b>{data.counts[v]}</b></button>)}</div>
+      <section className="card flush repairs ordertabs">
+        <div className="bar"><div className="filters" role="group" aria-label={t('stage')}>{TABS.map(s => <button key={s} type="button" aria-pressed={stage === s} onClick={() => show(s)}>{t(s ? `ostage.${s}` : 'all')}<b>{s ? data.stages[s] : data.counts.all}</b></button>)}</div>
           <div className="tools" role="search"><label className="find"><span className="hidden">{t('searchOrders')}</span><Icon name="search" /><input type="search" maxLength={80} value={text} onChange={e => setText(e.target.value)} placeholder={t('searchOrders')} /></label>
-            {team && people.length > 1 && <Pick end label={t('employee')} value={who} onChange={v => { setWho(v); setPage(0); }} options={[{ value: '', label: t('any') }, ...people.map(p => ({ value: p.id, label: p.name }))]} />}{(text || who || stage) && <button type="button" className="link" onClick={() => { setText(''); setWho(''); show(view); }}>{t('clearFilters')}</button>}
+            {team && people.length > 1 && <Pick end label={t('employee')} value={who} onChange={v => { setWho(v); setPage(0); }} options={[{ value: '', label: t('any') }, ...people.map(p => ({ value: p.id, label: p.name }))]} />}{(text || who) && <button type="button" className="link" onClick={() => { setText(''); setWho(''); setPage(0); }}>{t('clearFilters')}</button>}
             {team && data.orders.length > 0 && <a className="btn file" href={`/api/v1/tenant/orders-file?${query}`} download>{t('exportExcel')}</a>}</div></div>
-        {!data.orders.length ? <div className="none-yet"><i className="tile"><Icon name="orders" /></i><h3>{t(asked ? 'noOrdersMatch' : view === 'open' ? 'noOpenOrders' : view === 'late' ? 'noLateOrders' : 'noClosedOrders')}</h3>{!asked && view === 'open' && me.rights.orders.includes('add') && branchesOf(me, place, 'orders').length > 0 && <p>{t('noOrdersHelp')}</p>}</div>
+        {!data.orders.length ? <div className="none-yet"><i className="tile"><Icon name="orders" /></i><h3>{t(asked ? 'noOrdersMatch' : stage ? 'noOrdersHere' : 'noOrdersYet')}</h3>{!asked && !stage && me.rights.orders.includes('add') && branchesOf(me, place, 'orders').length > 0 && <p>{t('noOrdersHelp')}</p>}</div>
           : <table className="list rlist"><thead><tr>{head('number', 'order')}{head('name', 'customer')}<th scope="col">{t('stage')}</th><th scope="col">{t('employee')}</th><th scope="col">{t('weight')}</th>{head('deliver', 'delivery')}<th scope="col">{t('status')}</th></tr></thead><tbody>
             {data.orders.map(o => { const [tone, word] = orderStatus(o); return <tr key={o.id}><th scope="row" className="no"><button type="button" className="open-row" onClick={() => setOpen(o.id)}>{o.number}</button><small className="extra-line">{itemName(o)}</small></th>
               <td className="cust"><b>{o.name}</b><small>{o.mobile}</small></td><td className="stg">{t(`ostage.${o.stage}`)}{o.stage === 'maker' && o.maker && <small>{o.maker.name}</small>}</td><td className="has">{o.who.name}</td><td className="wt">{weightOf(o)}</td><td className="pro">{day(o.deliverOn)}</td><td className="stat"><Status tone={tone}>{word}</Status></td></tr>; })}</tbody></table>}
         {(page > 0 || data.more) && <div className="morerow"><Btn disabled={!page} onClick={() => setPage(page - 1)}>{t('pageBack')}</Btn><span className="help">{t('pageOnly', { n: page + 1 })}</span><Btn disabled={!data.more} onClick={() => setPage(page + 1)}>{t('pageNext')}</Btn></div>}</section></>}
-    {adding && <OrderForm me={me} place={place} onClose={() => setAdding(false)} onDone={async id => { show('open'); await list.reload(); setOpen(id); }} />}
+    {adding && <OrderForm me={me} place={place} onClose={() => setAdding(false)} onDone={async id => { show(''); await list.reload(); setOpen(id); }} />}
     {open && <OrderDrawer key={open} id={open} me={me} place={place} onClose={() => setOpen(undefined)} onChanged={list.reload} />}
     {makers && <Makers company={place.company} onClose={() => setMakers(false)} onChanged={list.reload} />}</>;
 }
