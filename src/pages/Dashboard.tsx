@@ -3,6 +3,7 @@ import { hasModule, type Call, type Me, type Reason } from '../api.ts';
 import { DayStrip, greeting, type Tile } from '../day.tsx';
 import { longDay, today, when } from '../time.ts';
 import { Avatar, Btn, Icon, Waiting, useLoad } from '../ui.tsx';
+import { toAnswer, usePage } from './Leaves.tsx';
 import { DayPick, Sort, Status, useLive, where, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import { CallDrawer, Calls } from './Inquiries.tsx';
@@ -38,19 +39,19 @@ export function Team({ list, customers, tasks, full }: { list: Row[]; customers:
 }
 
 export function Dashboard({ me, place }: { me: Me; place: Place }) {
-  const [on, setOn] = useState(today), { data: d, error, reload } = useLoad<Board>(`/dashboard?${where(place)}&day=${on}`), company = me.companies.find(c => c.id === place.company)!, hasCustomers = hasModule(company, place.branch, 'customers');
-  const [task, setTask] = useState<string>(), [repair, setRepair] = useState<string>(), [order, setOrder] = useState<string>(), [assign, setAssign] = useState(false), [version, setVersion] = useState(0), refresh = useMemo(() => async () => { setVersion(v => v + 1); await reload(); }, [reload]); useLive(refresh);
+  const [on, setOn] = useState(today), { data: d, error, reload } = useLoad<Board>(`/dashboard?${where(place)}&day=${on}`), leaves = usePage(place), company = me.companies.find(c => c.id === place.company)!, hasCustomers = hasModule(company, place.branch, 'customers');
+  const reloadLeaves = leaves.reload, [task, setTask] = useState<string>(), [repair, setRepair] = useState<string>(), [order, setOrder] = useState<string>(), [assign, setAssign] = useState(false), [version, setVersion] = useState(0), refresh = useMemo(() => async () => { setVersion(v => v + 1); await Promise.all([reload(), reloadLeaves()]); }, [reload, reloadLeaves]); useLive(refresh);
   const c = d?.count;
   const p = d?.plan, done = d?.done, page = (name: string) => () => { location.hash = name; }, note = (late: number, word: Key, more?: string | false) => late ? { note: t(word, { n: late }), late: true } : { note: more || undefined };
   const past: Tile[] = !d || !done || !c ? [] : [d.hasCustomers && { key: 'inquiries', icon: 'inquiries' as const, label: t('inquiries'), n: c.all, note: c.all ? t('nBought', { n: c.bought }) : undefined }, d.hasTasks && { key: 'tasks', icon: 'tasks' as const, label: t('tasksFinished'), n: done.tasks.length }, d.hasCustomers && { key: 'calls', icon: 'phone' as const, label: t('callsFinished'), n: done.calls },
     d.hasRepairs && { key: 'repairs', icon: 'repairs' as const, label: t('repairsGiven'), n: done.repairs.length }, d.hasOrders && { key: 'orders', icon: 'orders' as const, label: t('ordersGiven'), n: done.orders.length }].filter(x => !!x);
   const tiles: Tile[] = !d || !p || !c ? past : [d.hasCustomers && { key: 'inquiries', icon: 'inquiries' as const, label: t('inquiriesToday'), n: c.all, note: c.all ? t('nBought', { n: c.bought }) : undefined, go: page('inquiries') }, d.hasTasks && { key: 'tasks', icon: 'tasks' as const, label: t('tasksToday'), n: p.tasks.n, ...note(p.tasks.late, 'overdueN', p.tasks.finished > 0 && t('finishedN', { n: p.tasks.finished })), go: page('tasks') },
     d.hasCustomers && { key: 'calls', icon: 'phone' as const, label: t('callsToMake'), n: p.calls.n, ...note(p.calls.late, 'missedN'), go: page('inquiries') }, d.hasRepairs && { key: 'repairs', icon: 'repairs' as const, label: t('openRepairs'), n: p.repairs.n, ...note(p.repairs.late, 'nLate', p.repairs.today > 0 && t('nDeliverToday', { n: p.repairs.today })), go: page('repairs') }, d.hasOrders && { key: 'orders', icon: 'orders' as const, label: t('openOrders'), n: p.orders.n, ...note(p.orders.late, 'nLate', p.orders.today > 0 && t('nDeliverToday', { n: p.orders.today })), go: page('orders') }].filter(x => !!x);
-  const open = (kind: Need['kind'], id: string) => kind === 'repair' ? setRepair(id) : kind === 'order' ? setOrder(id) : setTask(id), n = d?.attention.length ?? 0;
+  const open = (kind: Need['kind'], id: string) => kind === 'repair' ? setRepair(id) : kind === 'order' ? setOrder(id) : setTask(id), n = (d?.attention.length ?? 0) + toAnswer(leaves.data);
   const has = d && { customers: d.hasCustomers, tasks: d.hasTasks, repairs: d.hasRepairs, orders: d.hasOrders }, reports = hasCustomers && me.rights.reports.includes('view'), now = on === today();
   return <div className="mywork"><div className="lead-row"><div><h2>{now ? greeting(me.user.name) : longDay(on)}</h2><p>{now ? `${longDay(on)}. ${!d ? '' : n ? t(n === 1 ? 'oneNeedsYou' : 'manyNeedYou', { n }) : t('allGood')}` : t('doneThisDay')}</p></div>
       <div className="actions"><DayPick value={on} onChange={setOn} />{hasModule(company, place.branch, 'tasks') && <WorkBtn me={me} place={place} module="tasks" kind="main" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}</div></div>
-    {!d || !c || !has || !p && !done ? <Waiting error={error} retry={reload} /> : <><DayStrip tiles={tiles} />{p ? <OwnerDay place={place} attention={d.attention} people={p.people} collect={p.collect} count={c} before={d.before} followUpSales={d.followUpSales} has={has} reports={reports} version={version} open={open} onChanged={refresh} />
+    {!d || !c || !has || !p && !done ? <Waiting error={error} retry={reload} /> : <><DayStrip tiles={tiles} />{p ? <OwnerDay leaves={leaves} place={place} attention={d.attention} people={p.people} collect={p.collect} count={c} before={d.before} followUpSales={d.followUpSales} has={has} reports={reports} version={version} open={open} onChanged={refresh} />
       : <PastDay done={done!} count={c} before={d.before} followUpSales={d.followUpSales} reasons={d.reasons} has={has} reports={reports} open={open} />}</>}
     {repair && <RepairDrawer key={repair} id={repair} me={me} place={place} onClose={() => setRepair(undefined)} onChanged={refresh} />}
     {order && <OrderDrawer key={order} id={order} me={me} place={place} onClose={() => setOrder(undefined)} onChanged={refresh} />}

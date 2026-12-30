@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { api, type Item, type Me, type Person, type Repair, type RepairStage, type RepairStep, type Shown, type Work } from '../api.ts';
 import { day, dayOf, money, time, today, when } from '../time.ts';
 import { FourSteps, KarigarPick } from '../karigar.tsx';
 import { ProductPick } from '../product.tsx';
+import { SlipItems, SlipMaker, SlipPaper, slipDay } from '../Slip.tsx';
 import { Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
 import { CustomerPick } from '../customer.tsx';
@@ -105,14 +105,14 @@ function RepairForm({ me, place, repair: r, onClose, onDone }: { me: Me; place: 
 }
 
 /* ---------- One repair ---------- */
-type Full = Repair & { photos: string[]; given: boolean; steps: RepairStep[]; /** The other products of the same repair. */ others: (Repair & { photo: string | null; mayOpen: boolean })[] };
+type Full = Repair & { /** Empty for someone who may not see customers. */ address: string | null; photos: string[]; given: boolean; steps: RepairStep[]; /** The other products of the same repair. */ others: (Repair & { photo: string | null; mayOpen: boolean })[] };
 const NEXT = { give: 'give', karigar: 'back', deliver: 'deliver' } as const;
 /** One repair: where it is, its weights, and only the next step this person may do. */
 export function RepairDrawer({ id, ...rest }: { id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const [now, setNow] = useState(id); return <OneRepair key={now} id={now} {...rest} onOpen={setNow} />;
 }
 function OneRepair({ id, me, place, onClose, onChanged, onOpen }: { onOpen: (id: string) => void; id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
-  const say = useToast(), { data: r, error, reload } = useLoad<Full>('/repairs/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel' | 'return'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState(false), [leaving, setLeaving] = useState('');
+  const say = useToast(), { data: r, error, reload } = useLoad<Full>('/repairs/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel' | 'return'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState<'' | 'customer' | 'karigar'>(''), [leaving, setLeaving] = useState('');
   if (!r) return <Drawer title={t('repair')} onClose={onClose}><div className="content"><Waiting error={error} retry={reload} /></div></Drawer>;
   if (mode === 'edit') return <RepairForm me={me} place={place} repair={r} onClose={() => setMode('')} onDone={async () => { await Promise.all([reload(), onChanged()]); }} />;
   const [tone, word] = repairStatus(r), step = STEP[r.stage], isOpen = step > 0 && step < 5, next = isOpen ? NEXT[r.stage as OpenStage] : undefined, shop = me.companies.find(c => c.id === place.company)!;
@@ -130,14 +130,15 @@ function OneRepair({ id, me, place, onClose, onChanged, onOpen }: { onOpen: (id:
       <div className="weights"><p><span>{t('fromCustomer')}</span><b>{grams(r.weight)}</b></p><p><span>{t('fromKarigar')}</span><b>{r.weightBack === null ? '-' : grams(r.weightBack)}</b></p></div>
       {gap !== 0 && <p className="note warn"><b>{t(gap < 0 ? 'less' : 'moreWeight', { n: grams(Math.abs(gap)) })}</b>{gapNote && <span className="words">{gapNote}</span>}</p>}
       {r.stage === 'give' && r.reason && <p className="note bad"><b>{t('repairReturned')}</b><span className="words">{r.reason}</span></p>}{r.stage === 'cancelled' && <p className="note bad"><b>{t('cancelled')}</b><span className="words">{r.reason}</span></p>}
-      <div className="tools3"><a className="btn" href={'tel:+91' + r.mobile}><Icon name="phone" />{t('callBtn')}</a><a className="btn" href={`https://wa.me/91${r.mobile}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => { if (r.can.edit) void post(`/repairs/${id}/message`).then(reload, () => {}); }}><Icon name="chat" />WhatsApp</a><Btn icon="slip" onClick={() => setSlip(true)}>{t('slip')}</Btn></div>
+      <div className="tools3"><a className="btn" href={'tel:+91' + r.mobile}><Icon name="phone" />{t('callBtn')}</a><a className="btn" href={`https://wa.me/91${r.mobile}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => { if (r.can.edit) void post(`/repairs/${id}/message`).then(reload, () => {}); }}><Icon name="chat" />WhatsApp</a><Btn icon="slip" onClick={() => setSlip('customer')}>{t('customerSlip')}</Btn>{r.stage !== 'cancelled' && <Btn icon="slip" onClick={() => setSlip('karigar')}>{t('karigarSlip')}</Btn>}</div>
       {r.stage === 'delivered' && r.amount !== null && <dl><div><dt>{t('charged')}</dt><dd>{money(r.amount)}</dd></div></dl>}
       {family}{!acting && journey}
     </div>
     {mode === 'return' ? <ReturnForm id={id} onBack={() => { setMode(''); setDirty(false); }} onDirty={setDirty} onDone={done} onMissed={missed} /> : mode === 'cancel' ? <CancelForm id={id} word={r.line ? 'cancelProduct' : 'cancelRepair'} onBack={() => { setMode(''); setDirty(false); }} onDirty={setDirty} onDone={done} onMissed={missed} />
       : next && r.can[next] ? <StepForm key={r.stage} r={r} place={place} onDirty={setDirty} onDone={done} onMissed={missed} after={journey} more={<StepMore r={r} setMode={setMode} />} onReturn={() => setMode('return')} />
       : isOpen && r.can.edit && <footer><StepMore r={r} setMode={setMode} /></footer>}
-    {slip && <Slip r={r} shop={shop.name} branch={shop.branches.find(b => b.id === r.branch)?.name ?? ''} onDone={() => setSlip(false)} />}
+    {slip === 'customer' && <Slip r={r} shop={shop.name} company={shop.id} onDone={() => setSlip('')} />}
+    {slip === 'karigar' && <KarigarSlip r={r} shop={shop.name} company={shop.id} onDone={() => setSlip('')} />}
     {leaving && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => onOpen(leaving)} onClose={() => setLeaving('')} />}</Drawer>;
 }
 const StepMore = ({ r, setMode }: { r: Full; setMode: (m: 'edit' | 'cancel') => void }) => <span className="left row">{r.can.cancel && <Btn type="button" kind="quiet" onClick={() => setMode('cancel')}>{t(r.line ? 'cancelProduct' : 'cancelRepair')}</Btn>}{r.can.edit && <Btn type="button" onClick={() => setMode('edit')}>{t('edit')}</Btn>}</span>;
@@ -177,27 +178,19 @@ function CancelForm({ id, word, onBack, onDirty, onDone, onMissed }: { id: strin
     <PhotoPicker label={t('proofReturned')} ids={photos} onChange={setPhotos} error={tried && !photos.length ? t('need_proof') : undefined} /><footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onBack}>{t('goBack')}</Btn><Btn kind="danger" busy={busy}>{t(word)}</Btn></footer></form>;
 }
 
-/* ---------- The slip for the customer ---------- */
-/** One slip for the whole repair, with all its products. */
-function Slip({ r, shop, branch, onDone }: { r: Full; shop: string; branch: string; onDone: () => void }) {
-  const receiver = r.steps.find(s => s.step === 'received'), all = [r, ...r.others].sort((x, y) => x.line - y.line), live = all.filter(x => x.stage !== 'cancelled'), pieces = r.others.length ? live.length ? live : all : [r], many = pieces.length > 1, oneDay = pieces.every(x => x.promisedOn === pieces[0]!.promisedOn);
-  const rows: [Key, string, number?][] = [['receivedOn', slipTime(receiver?.at ?? r.createdAt)], ['customer', r.name], ['mobile', r.mobile],
-    ...(many ? pieces.map((x, i): [Key, string, number] => ['itemNo', [fullItem(x), grams(x.weight), workWords(x), !oneDay && t('deliveryOn', { day: slipDay(x.promisedOn) })].filter(Boolean).join(', '), i + 1])
-      : [['item', r.itemNote && r.item !== 'other' ? `${t(`item.${r.item}`)}, ${r.itemNote}` : fullItem(r)], ['weight', grams(r.weight)], ['workNeeded', workWords(r)]] as [Key, string][]),
-    ...(oneDay ? [['promisedDate', slipDay(pieces[0]!.promisedOn)] as [Key, string]] : []), ['receivedBy', receiver?.who ?? r.who.name]];
-  return <SlipPaper title={t('repairSlip')} number={many ? r.repairNo : r.number} name={r.name} shop={shop} branch={branch} photos={many ? pieces.flatMap(x => (x.id === r.id ? r.photos[0] : r.others.find(y => y.id === x.id)?.photo) ?? []) : r.photos.slice(0, 1)} note={t('slipNote')} onDone={onDone} rows={rows} />;
+/* ---------- The slips ---------- */
+/** One product only: every product of a repair can be with another karigar. */
+function KarigarSlip({ r, shop, company, onDone }: { r: Full; shop: string; company: string; onDone: () => void }) {
+  const out = r.stage !== 'give', given = out ? r.steps.findLast(s => s.step === 'given') : undefined;
+  return <SlipMaker number={r.number} shop={shop} company={company} branch={r.branch} maker={out ? r.karigar : null} given={given} due={out ? r.karigarDue : null} onDone={onDone}>
+    <SlipItems heads={['workNeeded']} total={grams(out ? r.weightGiven ?? r.weight : r.weightBack ?? r.weight)} items={[{ id: r.id, photo: r.photos[0], name: itemName(r), lines: [r.purityNote, r.item !== 'other' && r.itemNote !== itemName(r) && r.itemNote, given?.note], cells: [workWords(r)], weight: grams(out ? r.weightGiven ?? r.weight : r.weightBack ?? r.weight) }]} />
+  </SlipMaker>;
 }
-/** Only seen on paper: the print window can also save it as a PDF. Used by repairs and orders. */
-export function SlipPaper({ title, number, name, shop, branch, rows, photos, note, onDone }: { title: string; number: string; name: string; shop: string; branch: string; /** The number is for a word such as "Item 1". */ rows: [Key, string, number?][]; photos: string[]; note: string; onDone: () => void }) {
-  const root = useMemo(() => { const e = document.createElement('div'); e.className = 'slip'; return e; }, []);
-  useEffect(() => {
-    let off = false; document.body.append(root); const page = document.title; document.title = `${number} ${name}`;
-    void Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => {}))).then(() => { if (!off) { window.print(); onDone(); } });
-    return () => { off = true; document.title = page; root.remove(); };
-  }, []); // eslint-disable-line
-  return createPortal(<article><header><div><h1>{shop}</h1><p>{branch}</p></div><div><small>{title}</small><b>{number}</b></div></header>
-    <div className="slipbody"><table><tbody>{rows.map(([k, v, n]) => <tr key={k + (n ?? '')}><th>{t(k, { n: n ?? '' })}</th><td>{v}</td></tr>)}</tbody></table>{photos.length > 0 && <div className="slipphotos">{photos.slice(0, 4).map(p => <img key={p} src={'/api/v1/tenant/photos/' + p} alt="" />)}</div>}</div>
-    <footer><p>{note}</p><div><span>{t('signCustomer')}</span><span>{t('signShop')}</span></div></footer></article>, root);
+/** For the customer: one slip for the whole repair, with all its products. */
+function Slip({ r, shop, company, onDone }: { r: Full; shop: string; company: string; onDone: () => void }) {
+  const receiver = r.steps.find(s => s.step === 'received'), all = [r, ...r.others].sort((x, y) => x.line - y.line), live = all.filter(x => x.stage !== 'cancelled'), pieces = r.others.length ? live.length ? live : all : [r], oneDay = pieces.every(x => x.promisedOn === pieces[0]!.promisedOn), /** Known once the items are delivered. */ charge = pieces.reduce((n, x) => n + (x.amount ?? 0), 0);
+  return <SlipPaper title={t('repairSlip')} number={pieces.length > 1 ? r.repairNo : r.number} file={r.name} shop={shop} company={company} branch={r.branch} terms="repairs" note={t('slipNote')} onDone={onDone} paid={charge ? { label: t('slipCharge'), amount: charge } : undefined}
+    info={[{ label: t('customer'), value: r.name, lines: [r.mobile, r.address] }, { label: t('receivedOn'), value: slipDay(dayOf(receiver?.at ?? r.createdAt)) }, ...(oneDay ? [{ label: t('promisedDate'), value: slipDay(pieces[0]!.promisedOn) }] : []), { label: t('receivedBy'), value: receiver?.who ?? r.who.name }]}>
+    <SlipItems heads={oneDay ? ['workNeeded'] : ['workNeeded', 'promisedDate']} total={grams(Math.round(pieces.reduce((n, x) => n + x.weight, 0) * 1000) / 1000)} items={pieces.map(x => ({ id: x.id, photo: x.id === r.id ? r.photos[0] : r.others.find(y => y.id === x.id)?.photo ?? undefined, name: itemName(x), lines: [x.purityNote, x.item !== 'other' && x.itemNote !== itemName(x) && x.itemNote], cells: [workWords(x), ...(oneDay ? [] : [slipDay(x.promisedOn)])], weight: grams(x.weight) }))} />
+  </SlipPaper>;
 }
-export const slipDay = (d: string) => new Date(d + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-export const slipTime = (iso: string) => `${slipDay(dayOf(iso))}, ${time(iso)}`;

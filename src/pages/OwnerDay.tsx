@@ -6,6 +6,7 @@ import { Status, where, type Tone } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import { Reasons, type Count } from './Dashboard.tsx';
 import type { Place } from './Entry.tsx';
+import { LeaveBox, type usePage } from './Leaves.tsx';
 import { CallDrawer, itemWords } from './Inquiries.tsx';
 import { Box, Lines, type Line } from './MyWork.tsx';
 import { itemName } from './Repairs.tsx';
@@ -25,7 +26,8 @@ const Sales = ({ title, count: c, reports, foot }: { title: Key; count: Count; r
   <p className="foot">{foot.filter(Boolean).join(' ')}</p></section>;
 const ICON = { task: 'tasks', repair: 'repairs', order: 'orders' } as const, stageOf = (kind: Need['kind'], stage: string) => t(`${kind === 'order' ? 'ostage' : 'stage'}.${stage}` as Key);
 
-export function OwnerDay({ place, attention, people, collect, count: c, before, followUpSales, has, reports, version, open, onChanged }: {
+export function OwnerDay({ leaves, place, attention, people, collect, count: c, before, followUpSales, has, reports, version, open, onChanged }: {
+  leaves: ReturnType<typeof usePage>;
   place: Place; attention: Need[]; people: Load[]; collect: Collect[]; count: Count; before: Count; followUpSales: number; has: { customers: boolean; tasks: boolean; repairs: boolean; orders: boolean }; reports: boolean; version: number; open: Open; onChanged: () => Promise<unknown>;
 }) {
   const needLine = (i: Need): Line => { const check = i.state === 'check', at = () => when(i.at).toLowerCase(), go = () => open(i.kind, i.id); return { key: i.id, rank: 0, at: i.at, icon: ICON[i.kind], tone: check ? 'check' : 'late', title: i.kind === 'task' ? i.title : `${t(i.kind)} ${i.title}`, open: go, act: { word: check ? 'checkIt' : 'view', go },
@@ -35,7 +37,8 @@ export function OwnerDay({ place, attention, people, collect, count: c, before, 
   const needs = (state: Need['state']) => attention.filter(i => i.state === state).map(needLine);
   const team = [...people].sort((a, b) => b.late - a.late || a.name.localeCompare(b.name)), works = (p: Load) => [n(p.tasks, 'aTask', 'nTasks'), n(p.calls, 'aCall', 'nCalls'), n(p.repairs, 'aRepair', 'nRepairs'), n(p.orders, 'anOrder', 'nOrders')].filter(Boolean).join(', ');
   return <div className="workgrid"><div>
-      {(has.tasks || has.repairs || has.orders) && <Box title={t('attention')} count={attention.length} className="now-box">{!attention.length ? <Calm title="allGood" help="allGoodHelp" /> : <Groups list={[{ key: 'late', word: t('late'), className: 'urgent', lines: needs('late') }, { key: 'not_done', word: t('couldNotDo'), className: 'high', lines: needs('not_done') }, { key: 'check', word: t('waitsForYou'), className: 'checks', lines: needs('check') }]} />}</Box>}
+      <LeaveBox page={leaves} />
+      {(has.tasks || has.repairs || has.orders) && <Box title={t('attention')} count={attention.length} className="now-box">{!attention.length ? <Calm title="noLateWork" help="allGoodHelp" /> : <Groups list={[{ key: 'late', word: t('late'), className: 'urgent', lines: needs('late') }, { key: 'not_done', word: t('couldNotDo'), className: 'high', lines: needs('not_done') }, { key: 'check', word: t('waitsForYou'), className: 'checks', lines: needs('check') }]} />}</Box>}
       {(has.repairs || has.orders) && <Box title={t('toDeliver')} count={collect.length}>{!collect.length ? <Calm title="nothingToCollect" help="nothingToCollectHelp" /> : <Groups list={[{ key: 'today', word: t('today'), className: 'high', lines: collect.filter(i => i.on === today()).map(collectLine) }, { key: 'next', word: t('tomorrow'), lines: collect.filter(i => i.on !== today()).map(collectLine) }]} />}</Box>}
     </div><div>
       {has.customers && <Sales title="salesToday" count={c} reports={reports} foot={[followUpSales > 0 && t('followUpSales', { n: followUpSales }) + '.', before.all ? t('yesterdayWas', { all: before.all, n: before.bought }) : t('yesterdayNone')]} />}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Area, Person, Right } from '../api.ts';
 import { DateBox } from '../calendar.tsx';
-import { addDays, dayOf, fullDay, money, today, when } from '../time.ts';
+import { addDays, dayOf, fullDay, money, monthName, today, when } from '../time.ts';
 import { Icon, Pick, Waiting } from '../ui.tsx';
 import { More, usePages, where } from '../work.tsx';
 import { areaWord, t, type Key } from '../words.ts';
@@ -12,22 +12,24 @@ import './log.css';
 
 /* Only for the Owner: who changed what, with the values before and after. */
 type Values = Record<string, unknown>;
-type LogArea = 'master' | 'customers' | 'tasks' | 'repairs' | 'orders' | 'products' | 'makers' | 'staff' | 'profile';
+type LogArea = 'master' | 'customers' | 'tasks' | 'repairs' | 'orders' | 'products' | 'makers' | 'staff' | 'leave' | 'payroll' | 'profile';
 interface Line { id: string; at: string; who: string | null; area: LogArea; action: string; what: string | null; branch: string | null; before: Values | null; after: Values | null }
-const AREAS: LogArea[] = ['master', 'customers', 'tasks', 'repairs', 'orders', 'products', 'makers', 'staff', 'profile'];
+const AREAS: LogArea[] = ['master', 'customers', 'tasks', 'repairs', 'orders', 'products', 'makers', 'staff', 'leave', 'payroll', 'profile'];
 
 /* ---------- Saved values in plain words ---------- */
-const LABEL: Record<string, Key> = { result: 'result', reason: 'reasonWord', note: 'noteWord', bill: 'billWord', bill_no: 'billWord', amount: 'amountWord', tag: 'tagNumber', helper: 'helpedBy', customer: 'customer', customer_id: 'customer', items: 'shown', products: 'shown', product: 'product', category: 'category', status: 'status', stage: 'stage', to: 'assignedTo', assigned_to: 'assignedTo', user: 'employee', user_id: 'employee', due: 'dueWord', due_at: 'dueWord', on: 'callDate', call_on: 'callDate',
+const LABEL: Record<string, Key> = { salary: 'monthlySalary', month: 'monthWord', net: 'amountWord', paid_on: 'payDate', pay_way: 'payWay', given_on: 'advanceGiven', from_on: 'fromDay', to_on: 'toDay', half_day: 'halfDay', mark_day: 'day', mark: 'attendance', paid_leaves: 'paidLeaves', weekly_off: 'weeklyOff', result: 'result', reason: 'reasonWord', note: 'noteWord', bill: 'billWord', bill_no: 'billWord', amount: 'amountWord', tag: 'tagNumber', helper: 'helpedBy', customer: 'customer', customer_id: 'customer', items: 'shown', products: 'shown', product: 'product', category: 'category', status: 'status', stage: 'stage', to: 'assignedTo', assigned_to: 'assignedTo', user: 'employee', user_id: 'employee', due: 'dueWord', due_at: 'dueWord', on: 'callDate', call_on: 'callDate',
   priority: 'priority', repeats: 'repeatsWord', title: 'titleWord', description: 'detailsWord', photo_needed: 'photoNeededShort', check_needed: 'checkNeededWord', weight: 'weight', weight_given: 'weightGivenWord', weight_back: 'weightBackWord', weight_made: 'weightMadeWord', promised_on: 'promisedDate', deliver_on: 'deliveryDate', karigar_id: 'karigar', supplier_id: 'supplier', karigar_due: 'returnWord', maker_due: 'returnWord', mark_sent: 'hallmarkSent',
-  huid: 'huidWord', item: 'item', item_note: 'detailsWord', purity: 'purity', purity_note: 'purity', size: 'size', details: 'design', advance: 'advance', work: 'workNeeded', work_note: 'workNote', photos: 'photosWord', name: 'nameWord', username: 'username', mobile: 'mobile', role: 'role', branches: 'branch', active: 'status', scope: 'seesWord', contact: 'co.contact', phone2: 'co.phone2', email: 'co.email', website: 'co.website', gst: 'co.gst', address: 'co.address', city: 'co.city', state: 'co.state', pin: 'co.pin', birthday: 'birthday', anniversary: 'anniversary' };
+  huid: 'huidWord', item: 'item', item_note: 'detailsWord', purity: 'purity', purity_note: 'purity', size: 'size', details: 'design', advance: 'advance', work: 'workNeeded', work_note: 'workNote', photos: 'photosWord', name: 'nameWord', username: 'username', mobile: 'mobile', role: 'role', branches: 'branch', active: 'status', scope: 'seesWord', contact: 'co.contact', phone2: 'co.phone2', email: 'co.email', website: 'co.website', gst: 'co.gst', address: 'co.address', city: 'co.city', state: 'co.state', pin: 'co.pin', order_terms: 'orderTerms', repair_terms: 'repairTerms', birthday: 'birthday', anniversary: 'anniversary' };
 const word = (group: string, v: string) => t((group + v) as Key);
 /** The words for one saved value, or nothing when it is empty. */
 function say(k: string, v: unknown, area: LogArea): string {
   if (v === null || v === undefined || v === '') return '';
+  if (k === 'weekly_off') return v === -1 ? t('noWeeklyOff') : t(`week.${v as 0}`); if (k === 'mark') return t(`att.${v as 'present'}`);
   if (Array.isArray(v)) return v.map(x => k === 'items' ? word('item.', x) : k === 'work' ? word('work.', x) : String(x)).join(', ');
   if (typeof v === 'boolean' || k === 'active' || k.endsWith('_needed')) return k === 'active' ? t(v ? 'active' : 'switchedOff') : t(v ? 'yes' : 'noWord');
-  if (typeof v === 'number') return k.startsWith('weight') ? grams(v) : k === 'amount' || k === 'advance' ? money(v) : String(v);
+  if (typeof v === 'number') return k.startsWith('weight') ? grams(v) : ['amount', 'advance', 'salary', 'net'].includes(k) ? money(v) : String(v);
   const s = String(v);
+  if (k === 'pay_way') return t(`pway.${s as 'cash'}`); if (/^\d{4}-\d\d$/.test(s) && k === 'month') return monthName(s);
   if (/^\d{4}-\d\d-\d\d$/.test(s)) return fullDay(s); if (/^\d{4}-\d\d-\d\dT/.test(s)) return `${fullDay(dayOf(s))}, ${when(s).split(', ').pop()}`;
   if (k === 'stage') return word(area === 'orders' ? 'ostage.' : 'stage.', s); if (k === 'reason' && area === 'customers') return word('reason.', s);
   if (area !== 'products' && (k === 'item' || k === 'purity')) return word(k + '.', s); if (['result', 'status', 'priority', 'repeats', 'scope', 'role'].includes(k)) return t(s as Key);

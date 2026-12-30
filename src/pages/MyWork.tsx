@@ -7,6 +7,7 @@ import { Status, post, useLive, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import { CallDrawer, NewInquiry, VisitDrawer, itemWords } from './Inquiries.tsx';
 import type { Place } from './Entry.tsx';
+import { MyLeaveBox } from './Leaves.tsx';
 import { OrderDrawer, orderStatus } from './Orders.tsx';
 import { RepairDrawer, itemName, repairStatus } from './Repairs.tsx';
 import { TaskDrawer, TaskForm } from './Tasks.tsx';
@@ -88,6 +89,7 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
         : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t('noTasksNow')}</b><small>{t(mine ? 'noTasksNowHelp' : 'teamNothingHelp')}</small></span></p>}</Box>}
       {otherWork && <Box title={t(d.hasTasks ? 'otherWork' : mine ? 'doNow' : 'teamNow')} count={today_.length} className="now-box" id="work-other">{today_.length ? other.filter(g => g.list.length).map(g => <section key={g.key} id={'work-' + g.key} className="taskgroup"><h3>{t(g.word)}<span>{g.list.length}</span></h3><Lines list={g.list} few={5} /></section>) : <p className="calm"><i className="tile"><Icon name="check" /></i><span><b>{t(mine ? 'nothingNow' : 'teamNothing')}</b><small>{t(mine ? 'nothingOtherHelp' : 'teamNothingHelp')}</small></span></p>}</Box>}
       {team.length > 0 && <Box title={t('teamNeeds')} count={team.length}><Lines list={team} few={5} /></Box>}</div><div>
+      <MyLeaveBox me={me} place={place} />
       <Box title={t('comingNext')} count={next.length}>{next.length ? <Lines list={next.map(l => ({ ...l, act: undefined }))} few={5} /> : <p className="quiet">{t('nothingNext')}</p>}</Box>
       {d.hasTasks && <Box title={t('waitingFor')} count={waiting.length}>{waiting.length ? <Lines list={waiting} few={5} /> : <p className="quiet">{t('nothingWaiting')}</p>}</Box>}
       {(d.hasCustomers || d.hasTasks) && <section className="card flush workbox day-box"><header><h2>{t(mine ? 'myDay' : 'teamDay')}</h2></header><dl>{d.hasCustomers && <><div><dt>{t('inquiries')}</dt><dd>{d.day.customers}</dd></div><div><dt>{t('bought')}</dt><dd>{d.day.bought}</dd></div><div><dt>{t('followUpShort')}</dt><dd>{d.day.followUpSales}</dd></div></>}{d.hasTasks && <div><dt>{t('tasksFinished')}</dt><dd>{d.day.tasks}</dd></div>}</dl></section>}

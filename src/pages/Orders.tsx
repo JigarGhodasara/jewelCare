@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type Me, type Order, type OrderStage, type OrderStep, type Person, type Shown } from '../api.ts';
-import { day, money, today, when } from '../time.ts';
+import { day, dayOf, money, today, when } from '../time.ts';
 import { FourSteps, KarigarPick } from '../karigar.tsx';
 import { Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
 import { DateField } from '../calendar.tsx';
@@ -9,12 +9,15 @@ import { ProductPick } from '../product.tsx';
 import { Area, Drawer, PhotoPicker, Photos, Sort, Status, branchesOf, post, showProblem, useLive, usePeople, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
-import { SlipPaper, Weight, daysLate, grams, itemName, okWeight, slipDay, slipTime } from './Repairs.tsx';
+import { SlipItems, SlipMaker, SlipPaper, slipDay } from '../Slip.tsx';
+import { Weight, daysLate, grams, itemName, okWeight } from './Repairs.tsx';
 import './orders.css';
 
 const OPEN = ['send', 'maker', 'deliver'] as const; type OpenStage = (typeof OPEN)[number];
 /** The four steps. A stage is the step to do next, so a new order is already on step 2. */
 const STEP: Record<OrderStage, number> = { send: 2, maker: 3, deliver: 4, delivered: 5, cancelled: 0 }, STEPS: Key[] = ['way.entry', 'way.sent', 'way.received', 'way.delivered'];
+/** Together it is still "about" while one of them is not made yet. */
+const slipSum = (all: Order[]) => { const n = grams(Math.round(all.reduce((n, x) => n + (x.weightMade ?? x.weight), 0) * 1000) / 1000); return all.some(x => x.weightMade === null) ? t('about', { n }) : n; };
 const small = (d: string) => day(d).replace(/^To|^Ye/, w => w.toLowerCase()), purityOf = (o: Order) => o.purityNote ?? t(`purity.${o.purity}`), weightOf = (o: Order) => o.weightMade === null ? t('about', { n: grams(o.weight) }) : grams(o.weightMade);
 /** The word and colour of an order. A late one always says what is late. */
 export function orderStatus(o: Order): [Tone, string] {
@@ -92,21 +95,21 @@ function OrderForm({ me, place, order: o, onClose, onDone }: { me: Me; place: Pl
 }
 
 /* ---------- One order ---------- */
-type Full = Order & { photos: string[]; steps: OrderStep[]; /** The other products of the same order. */ others: (Order & { photo: string | null; mayOpen: boolean })[] };
+type Full = Order & { /** Empty for someone who may not see customers. */ address: string | null; photos: string[]; steps: OrderStep[]; /** The other products of the same order. */ others: (Order & { photo: string | null; mayOpen: boolean })[] };
 const NEXT = { send: 'send', maker: 'receive', deliver: 'deliver' } as const;
 /** One order: where it is, what was asked for, and only the next step this person may do. */
 export function OrderDrawer({ id, ...rest }: { id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
   const [now, setNow] = useState(id); return <OneProduct key={now} id={now} {...rest} onOpen={setNow} />;
 }
 function OneProduct({ id, me, place, onClose, onChanged, onOpen }: { onOpen: (id: string) => void;  id: string; me: Me; place: Place; onClose: () => void; onChanged: () => Promise<unknown> }) {
-  const say = useToast(), { data: o, error, reload } = useLoad<Full>('/orders/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel' | 'return'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState(false), [leaving, setLeaving] = useState('');
+  const say = useToast(), { data: o, error, reload } = useLoad<Full>('/orders/' + id), [mode, setMode] = useState<'' | 'edit' | 'cancel' | 'return'>(''), [dirty, setDirty] = useState(false), [slip, setSlip] = useState<'' | 'customer' | 'karigar'>(''), [leaving, setLeaving] = useState('');
   if (!o) return <Drawer title={t('order')} onClose={onClose}><div className="content"><Waiting error={error} retry={reload} /></div></Drawer>;
   if (mode === 'edit') return <OrderForm me={me} place={place} order={o} onClose={() => setMode('')} onDone={async () => { await Promise.all([reload(), onChanged()]); }} />;
   const [tone, word] = orderStatus(o), step = STEP[o.stage], isOpen = step > 0 && step < 5, next = isOpen ? NEXT[o.stage as OpenStage] : undefined, shop = me.companies.find(c => c.id === place.company)!;
   const done = async () => { await Promise.all([reload(), onChanged()]); say('saved'); setDirty(false); onClose(); }, missed = () => void reload();
   const all = [o, ...o.others].sort((x, y) => x.line - y.line), live = all.filter(x => x.stage !== 'cancelled'), nameOf = (x: Order) => x.itemNote ?? itemName(x).toLowerCase();
   const ready = o.stage === 'deliver', message = t(ready ? 'waOrderReady' : 'waOrderTaken', { name: o.name, item: ready || !live.length ? nameOf(o) : live.map(nameOf).join(', '), number: ready ? o.number : o.orderNo, date: day(o.deliverOn), shop: shop.name });
-  const pieces = o.others.length ? live.length ? live : all : [o], oneDay = pieces.every(x => x.deliverOn === pieces[0]!.deliverOn); // one slip for the whole order
+  const pieces = o.others.length ? live.length ? live : all : [o], oneDay = pieces.every(x => x.deliverOn === pieces[0]!.deliverOn), out = o.stage !== 'send', given = out ? o.steps.findLast(s => s.step === 'sent') : undefined; // the customer gets one slip for the whole order
   const facts: [Key, string | null | false][] = [['design', o.details], ['approxWeight', o.weightMade !== null && grams(o.weight)], ['actualWeight', o.weightMade !== null && grams(o.weightMade)], ['advance', o.advance !== null && money(o.advance)], ['billNumber', o.billNo], ['huid', o.huid]];
   const stepInfo = (s: OrderStep) => [s.who, s.weight !== null && grams(s.weight), s.dueOn && t(s.step === 'sent' ? 'dueBack' : 'callOnDay', { day: small(s.dueOn) })].filter(Boolean).join(', '), acting = !!mode || !!next && o.can[next];
   const journey = <section className="journey"><h3>{t('journey')}</h3><ol>{o.steps.map(s => <li key={s.id} className={s.step === 'returned' || s.step === 'cancelled' ? 'bad' : ''}><div><b>{t(`did.order.${s.step}`, { maker: s.maker ?? '' })}</b><time>{when(s.at)}</time></div><small>{stepInfo(s)}</small>{s.note && <p className="words">{s.note}</p>}{s.photos.length > 0 && <Photos ids={s.photos} />}</li>)}</ol></section>;
@@ -119,17 +122,20 @@ function OneProduct({ id, me, place, onClose, onChanged, onOpen }: { onOpen: (id
       {o.photos.length > 1 && <Photos ids={o.photos.slice(1)} />}
       {o.stage === 'send' && o.reason && <p className="note bad"><b>{t('orderReturned')}</b><span className="words">{o.reason}</span></p>}{o.stage === 'cancelled' && <p className="note bad"><b>{t('cancelled')}</b><span className="words">{o.reason}</span></p>}
       {facts.some(([, v]) => v) && <dl className="facts">{facts.map(([k, v]) => v && <div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>)}</dl>}
-      <div className="tools3"><a className="btn" href={'tel:+91' + o.mobile}><Icon name="phone" />{t('callBtn')}</a><a className="btn" href={`https://wa.me/91${o.mobile}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => { if (o.can.edit) void post(`/orders/${id}/message`, {}).then(reload, () => {}); }}><Icon name="chat" />WhatsApp</a><Btn icon="slip" onClick={() => setSlip(true)}>{t('slip')}</Btn></div>
+      <div className="tools3"><a className="btn" href={'tel:+91' + o.mobile}><Icon name="phone" />{t('callBtn')}</a><a className="btn" href={`https://wa.me/91${o.mobile}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" onClick={() => { if (o.can.edit) void post(`/orders/${id}/message`, {}).then(reload, () => {}); }}><Icon name="chat" />WhatsApp</a><Btn icon="slip" onClick={() => setSlip('customer')}>{t('customerSlip')}</Btn>{o.stage !== 'cancelled' && <Btn icon="slip" onClick={() => setSlip('karigar')}>{t('karigarSlip')}</Btn>}</div>
       {family}{!acting && journey}
     </div>
     {mode === 'cancel' || mode === 'return' ? <ReasonForm id={id} what={mode} word={mode === 'return' ? 'backToKarigar' : o.line ? 'cancelProduct' : 'cancelOrder'} onBack={() => { setMode(''); setDirty(false); }} onDirty={setDirty} onDone={done} onMissed={missed} />
       : next && o.can[next] ? <StepForm key={o.stage} onReturn={() => setMode('return')} o={o} place={place} shop={shop.name} onDirty={setDirty} onDone={done} onMissed={missed} onShared={reload} after={journey} more={more} />
       : isOpen && o.can.edit && <footer>{more}</footer>}
-    {slip && <SlipPaper title={t('orderSlip')} number={pieces.length > 1 ? o.orderNo : o.number} name={o.name} shop={shop.name} branch={shop.branches.find(b => b.id === o.branch)?.name ?? ''} photos={pieces.length > 1 ? all.filter(x => pieces.includes(x)).flatMap(x => (x.id === o.id ? o.photos[0] : o.others.find(y => y.id === x.id)?.photo) ?? []) : o.photos.slice(0, 1)} note={t('orderSlipNote')} onDone={() => setSlip(false)}
-      rows={([['takenOn', slipTime(o.createdAt)], ['customer', o.name], ['mobile', o.mobile],
-        ...(pieces.length > 1 ? pieces.map((x, i) => ['itemNo', [itemName(x), purityOf(x), weightOf(x), x.size && `${t('size')} ${x.size}`, x.details, x.huid && `${t('huid')} ${x.huid}`, !oneDay && t('deliveryOn', { day: slipDay(x.deliverOn) })].filter(Boolean).join(', '), i + 1])
-          : [['item', o.itemNote && o.item !== 'other' ? `${t(`item.${o.item}`)}, ${o.itemNote}` : itemName(o)], ['purity', purityOf(o)], ['weight', weightOf(o)], ['size', o.size], ['design', o.details], ['huid', o.huid]]),
-        ['deliveryDate', oneDay ? slipDay(o.deliverOn) : null], ['advance', o.advance === null ? null : money(o.advance)], ['takenBy', o.steps.find(s => s.step === 'taken')?.who ?? o.who.name]] as [Key, string | null, number?][]).filter((r): r is [Key, string, number?] => !!r[1])} />}
+    {slip === 'customer' && <SlipPaper title={t('orderSlip')} number={pieces.length > 1 ? o.orderNo : o.number} file={o.name} shop={shop.name} company={shop.id} branch={o.branch} terms="orders" note={t('orderSlipNote')} onDone={() => setSlip('')} paid={o.advance ? { label: t('slipAdvance'), amount: o.advance } : undefined}
+      info={[{ label: t('customer'), value: o.name, lines: [o.mobile, o.address] }, { label: t('takenOn'), value: slipDay(dayOf(o.createdAt)) }, ...(oneDay ? [{ label: t('deliveryDate'), value: slipDay(pieces[0]!.deliverOn) }] : []), { label: t('takenBy'), value: o.steps.find(s => s.step === 'taken')?.who ?? o.who.name }]}>
+      <SlipItems heads={oneDay ? ['purity', 'size'] : ['purity', 'size', 'deliveryDate']} total={slipSum(pieces)} items={pieces.map(x => ({ id: x.id, photo: x.id === o.id ? o.photos[0] : o.others.find(y => y.id === x.id)?.photo ?? undefined, name: itemName(x), lines: [x.item !== 'other' && x.itemNote !== itemName(x) && x.itemNote, x.details, x.huid && `${t('huid')}: ${x.huid}`], cells: [purityOf(x), x.size ?? '', ...(oneDay ? [] : [slipDay(x.deliverOn)])], weight: weightOf(x) }))} />
+    </SlipPaper>}
+    {/* One product only: every product of an order can be with another karigar. */}
+    {slip === 'karigar' && <SlipMaker number={o.number} shop={shop.name} company={shop.id} branch={o.branch} maker={out ? o.maker : null} given={given} due={out ? o.makerDue : null} onDone={() => setSlip('')}>
+      <SlipItems heads={['purity', 'size']} total={t('about', { n: grams(o.weight) })} items={[{ id: o.id, photo: o.photos[0], name: itemName(o), lines: [o.item !== 'other' && o.itemNote !== itemName(o) && o.itemNote, o.details, given?.note], cells: [purityOf(o), o.size ?? ''], weight: t('about', { n: grams(o.weight) }) }]} />
+    </SlipMaker>}
     {leaving && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => onOpen(leaving)} onClose={() => setLeaving('')} />}</Drawer>;
 }
 
