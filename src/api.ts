@@ -47,7 +47,7 @@ export interface Voice { id: string; who: string | null; at: string; seconds: nu
 export type Work = 'polish' | 'resize' | 'tighten' | 'join' | 'clean' | 'other';
 export type RepairStage = 'give' | 'karigar' | 'deliver' | 'delivered' | 'cancelled';
 export interface Repair {
-  id: string; number: string; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
+  id: string; number: string; /** The number of the whole repair, which can have several products. */ repairNo: string; line: number; /** Empty in repairs from before the product list. */ product: string | null; purityNote: string | null; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
   karigar: { id: string; name: string; mobile: string | null } | null; karigarDue: string | null; amount: number | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
   can: Record<'give' | 'back' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }

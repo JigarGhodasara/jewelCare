@@ -91,7 +91,7 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   // Everybody who works with inquiries, repairs or orders uses the same list of customers.
   if ((['customers', 'repairs', 'orders'] as const).some(a => me.rights[a].includes('view') && hasModule(company, branch, a))) list.push('customers');
   for (const area of ['customers', 'products', 'tasks', 'repairs', 'orders', 'reports'] as const)
-    if (me.rights[area].includes('view') && (area === 'products' ? hasModule(company, branch, 'customers') || hasModule(company, branch, 'orders') : hasModule(company, branch, area === 'reports' ? 'customers' : area))) list.push(area === 'customers' ? 'inquiries' : area);
+    if (me.rights[area].includes('view') && (area === 'products' ? hasModule(company, branch, 'customers') || hasModule(company, branch, 'orders') || hasModule(company, branch, 'repairs') : hasModule(company, branch, area === 'reports' ? 'customers' : area))) list.push(area === 'customers' ? 'inquiries' : area);
   // One list of karigars for Repairs and Orders, for people who see the whole team's work.
   if (me.scope === 'team' && (['repairs', 'orders'] as const).some(a => me.rights[a].includes('edit') && hasModule(company, branch, a))) list.push('karigars');
   if (me.user.role === 'Owner') list.push('profile', 'branchProfile');
