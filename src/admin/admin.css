@@ -7,6 +7,9 @@
 .logo { width: 34px; height: 34px; flex: none; object-fit: contain; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
 .logopick { position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; width: 96px; height: 96px; flex: none; overflow: hidden; border: 1.5px dashed var(--field); border-radius: 12px; color: var(--main); font-size: 13.5px; font-weight: 600; cursor: pointer; } .logopick:hover { background: var(--tint-2); } .logopick:focus-within { outline: 3px solid var(--main); outline-offset: 2px; } .logopick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; } .logopick img { width: 92px; height: 92px; border: 0; object-fit: contain; }
 .shophead .logopick { width: 72px; height: 72px; font-size: 12.5px; } .shophead .logopick:has(img) { border: 1px solid var(--border); } .shophead .logopick img { width: 68px; height: 68px; }
+.logopick.set, .logopick.set:hover { cursor: default; background: var(--surface); }
+.firmname { display: flex; align-items: center; gap: 12px; min-width: 0; } .firmname .logo { width: 40px; height: 40px; }
+.firminfo { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 20px; margin: 0; padding: 0 20px 16px; border-radius: 0; background: none; } .firminfo dd { overflow-wrap: anywhere; } .firminfo > div:last-child:nth-child(n+2) { grid-column: auto / span 2; }
 .shoprow { display: flex; gap: 20px; align-items: flex-start; } .shoprow .two { flex: 1; } .branchrow { display: flex; align-items: flex-start; gap: 8px; } .branchrow .field { flex: 1; } .branchrow > .btn { margin-top: 29px; width: 40px; padding: 0; }
 .addshop { grid-template-columns: minmax(0, 1fr) 360px; } .admin .segment > div { display: flex; } .admin .segment label { flex: 1; }
 .switches { display: grid; } .switches .switch { border-top: 1px solid var(--border); } .switches .switch:last-child { border-bottom: 1px solid var(--border); }
@@ -29,3 +32,5 @@
 @media (min-width: 961px) { .admin table.shops tbody + tbody .firmrow > th { border-top: 1px solid var(--border); } .admin table.shops tbody:has(.subhead) + tbody .firmrow > th { border-top: 2px solid var(--line); } }
 @media (max-width: 960px) { .admin table.shops colgroup, .admin table.list.shops tbody tr.subhead { display: none; } .admin table.list.shops tbody tr:is(.firmrow, .restrow) { display: block; } .admin table.list.shops tbody tr.firmrow > th { display: block; } }
 @media (max-width: 640px) { .firmrow > th > div { grid-template-columns: minmax(0, 1fr) 44px; } .admin .firmrow .unfold { grid-column: 2; grid-row: 1; width: 44px; height: 44px; } .firmrow :is(.call, .tally) { grid-column: 1 / -1; justify-content: flex-start; } }
+@media (max-width: 640px) { .firminfo { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 16px; } .firminfo > div:last-child:nth-child(n+2) { grid-column: 1 / -1; } }
+.drawer .firminfo { display: block; padding: 0; } .drawer .firminfo > div { padding: 7px 0; } .drawer .firminfo > div + div { border-top: 1px solid var(--border); } .drawer .firminfo dd { text-align: right; }

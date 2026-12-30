@@ -9,10 +9,13 @@ import type { Key } from '../words.ts';
 /* Parts shared by the Super Admin pages. */
 export const MODULES = [['customers', 'Inquiries'], ['tasks', 'Tasks'], ['repairs', 'Repairs'], ['orders', 'Orders']] as const;
 export type Module = (typeof MODULES)[number][0];
-export interface AdminBranch { id: string; /** The jeweller. */ tenant: string; company: string; name: string; startsOn: string | null; endsOn: string | null; deleteOn: string | null; cleared: boolean; daysLeft: number | null; used: number; limit: number; /** Logged in now, and the most at the same time. */ loggedIn: number; loginLimit: number; modules: Module[] }
+export interface AdminBranch { /** What the Owner added in Branch profile. Only on the page of one jeweller. */ profile?: Profile; id: string; /** The jeweller. */ tenant: string; company: string; name: string; startsOn: string | null; endsOn: string | null; deleteOn: string | null; cleared: boolean; daysLeft: number | null; used: number; limit: number; /** Logged in now, and the most at the same time. */ loggedIn: number; loginLimit: number; modules: Module[] }
 export type ShopStatus = 'active' | 'suspended' | 'archived';
 export interface ShopRow { id: string; /** Their database could not be opened or updated. */ problem: boolean; shopId: string; name: string; status: ShopStatus; logo: string | null; contact: string | null; mobile: string | null; address: string | null; companies: { id: string; name: string; mobile: string | null }[]; branches: AdminBranch[] }
-export interface ShopDetail { id: string; shopId: string; name: string; status: ShopStatus; contact: string | null; mobile: string | null; address: string | null; logo: string | null; createdAt: string; owner: { name: string; username: string; waiting: boolean }; companies: { id: string; name: string; branches: AdminBranch[] }[] }
+export interface ShopDetail { id: string; shopId: string; name: string; status: ShopStatus; contact: string | null; mobile: string | null; address: string | null; logo: string | null; /** The Owner added this logo, so only they change it. */ ownerLogo: boolean; createdAt: string; owner: { name: string; username: string; waiting: boolean }; companies: Firm[] }
+/** The Owner fills in this profile in Settings. */
+export type Firm = { id: string; name: string; logo: string | null; branches: AdminBranch[] } & Profile;
+export type Profile = Partial<Record<'contact' | 'mobile' | 'phone2' | 'email' | 'website' | 'gst' | 'address' | 'city' | 'state' | 'pin', string | null>>;
 
 /** We see an end coming 30 days before; the Owner is warned from 10 days before. */
 export const SOON = 30;
@@ -32,6 +35,7 @@ async function copy(text: string, inside: HTMLElement) {
   const done = document.execCommand('copy'); box.remove(); if (!done) throw new Error('not copied');
 }
 export const logoUrl = (shop: { id: string; logo: string | null }) => `${BASE}/shops/${shop.id}/logo?${encodeURIComponent(shop.logo!.slice(-20))}`;
+export const firmLogo = (shop: string, c: { id: string; logo: string | null }) => `${BASE}/shops/${shop}/companies/${c.id}/logo?${encodeURIComponent(c.logo!.slice(-20))}`;
 export const Logo = ({ shop }: { shop: { id: string; name: string; logo: string | null } }) => shop.logo ? <img className="logo" src={logoUrl(shop)} alt="" /> : <Avatar name={shop.name} />;
 
 /* ---------- The subscription ---------- */

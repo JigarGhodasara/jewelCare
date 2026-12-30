@@ -3,7 +3,7 @@ import { api } from '../api.ts';
 import { fullDay } from '../time.ts';
 import { Btn, Confirm, ErrorNote, Field, Icon, Menu, MenuItem, Waiting, onSubmit, useLoad, useSave, useToast, useUnsaved } from '../ui.tsx';
 import { Area, Drawer, Status, Switch, post } from '../work.tsx';
-import { BranchStatus, ChoiceFields, Logo, LogoPick, MODULES, PeriodFields, Renew, Secret, badPeriod, count, logoUrl, newPeriod, stateOf, type AdminBranch, type Module, type ShopDetail, type ShopRow, type ShopStatus } from './parts.tsx';
+import { BranchStatus, ChoiceFields, Logo, LogoPick, MODULES, PeriodFields, Renew, Secret, badPeriod, count, firmLogo, logoUrl, newPeriod, stateOf, type AdminBranch, type Module, type Profile, type ShopDetail, type ShopRow, type ShopStatus } from './parts.tsx';
 import { Details, DueTable, ShopTable, dueOf } from './Due.tsx';
 import { Payments } from './Pages.tsx';
 
@@ -72,7 +72,8 @@ export function Shop({ id }: { id: string }) {
           ...(s.status === 'active' ? [item('power', 'Suspend', () => setOpen({ kind: 'ask', what: 'suspended' }), done)] : []), ...(s.status !== 'archived' ? [item('layers', 'Archive', () => setOpen({ kind: 'ask', what: 'archived' }), done)] : [item('trash', 'Delete for good', () => setOpen({ kind: 'delete' }), done)])]}</Menu></div>
       <dl>{([['Owner', s.owner.name], ['Owner username', s.owner.username], ['Contact person', s.contact], ['Mobile number', s.mobile], ['Address', s.address], ['First login', s.owner.waiting ? 'Not done yet' : 'Done']] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v ?? '-'}</dd></div>)}</dl></section>
     <ErrorNote code={open ? undefined : problem} />
-    {s.companies.map(c => <section className="card flush sheetcard" key={c.id}><header><h2>{c.name}</h2><div className="row"><Btn kind="quiet" onClick={() => setOpen({ kind: 'company', company: c })}>Rename</Btn><Btn icon="plus" onClick={() => setOpen({ kind: 'new', company: c })}>Add branch</Btn></div></header>
+    {s.companies.map(c => <section className="card flush sheetcard" key={c.id}><header><div className="firmname">{c.logo && <img className="logo" src={firmLogo(s.id, c)} alt="" />}<h2>{c.name}</h2></div><div className="row"><Btn kind="quiet" onClick={() => setOpen({ kind: 'company', company: c })}>Rename</Btn><Btn icon="plus" onClick={() => setOpen({ kind: 'new', company: c })}>Add branch</Btn></div></header>
+      <ProfileInfo of={c} />
       <table className="list branchlist"><thead><tr><th>Branch</th><th>Ends on</th><th>Status</th><th>Employees</th><th>Logged in</th><th>Modules</th><th><span className="hidden">Renew</span></th></tr></thead><tbody>{c.branches.map(b => <tr key={b.id}><th scope="row"><button type="button" className="open-row" onClick={() => setOpen({ kind: 'branch', branch: b, company: c.name })}>{b.name}</button></th><td className="date" data-l="Ends on">{b.endsOn ? fullDay(b.endsOn) : '-'}</td><td className="stat"><BranchStatus b={b} /></td><td data-l="Employees">{b.used} of {b.limit}</td><td data-l="Logged in">{b.loggedIn} of {b.loginLimit}</td>
         <td data-l="Modules">{b.modules.length === ALL.length ? 'All' : MODULES.filter(m => b.modules.includes(m[0])).map(m => m[1]).join(', ') || '-'}</td><td className="act"><Btn onClick={() => setOpen({ kind: 'renew', branch: b, company: c.name })}>Renew</Btn></td></tr>)}</tbody></table></section>)}
     <Btn icon="plus" className="start" onClick={() => setOpen({ kind: 'new' })}>Add a company</Btn>
@@ -88,8 +89,14 @@ export function Shop({ id }: { id: string }) {
     {open?.kind === 'ask' && open.what === 'archived' && <Confirm icon="layers" title={`Archive ${s.name}?`} text="Nobody can log in and it leaves the normal list. All data stays, and you can make it active again." yes="Archive" busy={busy} onYes={() => status('archived')} onClose={close} />}
     {secret && <Secret title="New Owner password" rows={secret} onClose={() => setSecret(undefined)} />}</>;
 }
+/** What the Owner added in Settings, Company profile or Branch profile. Only the filled details are shown. */
+function ProfileInfo({ of: c }: { of: Profile }) {
+  const place = [c.address, c.city, c.state, c.pin].filter(Boolean).join(', '), rows = ([['Contact person', c.contact], ['Mobile number', c.mobile], ['Second phone number', c.phone2], ['Email', c.email], ['Website', c.website], ['GST number', c.gst], ['Address', place]] as const).filter(r => r[1]);
+  return rows.length ? <dl className="firminfo">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : null;
+}
 function LogoInput({ shop, done }: { shop: ShopDetail; done: () => Promise<void> }) {
   const say = useToast(), [error, setError] = useState<string>();
+  if (shop.logo && shop.ownerLogo) return <span className="logopick set" title="Added by the Owner"><img src={logoUrl(shop)} alt="Logo" /></span>;
   return <div><LogoPick picture={shop.logo ? logoUrl(shop) : undefined} onError={setError} onPick={b => void api('PUT', `/shops/${shop.id}/logo`, b).then(async () => { setError(undefined); say('saved'); await done(); }, () => setError('server'))} /><ErrorNote code={error} /></div>;
 }
 
@@ -97,7 +104,7 @@ function EditBranch({ branch: b, company, many, onClose, onDone }: { branch: Adm
   const say = useToast(), { busy, error, save, setError } = useSave(), [name, setName] = useState(b.name), [modules, setModules] = useState(b.modules), [limit, setLimit] = useState(String(b.limit)), [logins, setLogins] = useState(String(b.loginLimit)), [everywhere, setEverywhere] = useState(false), [tried, setTried] = useState(false);
   const changed = name.trim() !== b.name || limit !== String(b.limit) || logins !== String(b.loginLimit) || modules.length !== b.modules.length || modules.some(m => !b.modules.includes(m)) || everywhere;
   const submit = () => { setTried(true); if (!name.trim() || !+limit || !+logins) return setError('check_form'); void save(async () => { await api('PUT', `/shops/${b.tenant}/branches/${b.id}`, { name, modules, staffLimit: +limit, loginLimit: +logins, everywhere }); say('saved'); await onDone(); onClose(); }); };
-  return <Drawer title={b.name} sub={<>{company}<BranchStatus b={b} /></>} dirty={changed} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}><Field label="Branch name" value={name} maxLength={120} onChange={e => setName(e.target.value)} error={tried && !name.trim() ? 'Fill this in.' : undefined} />
+  return <Drawer title={b.name} sub={<>{company}<BranchStatus b={b} /></>} dirty={changed} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>{b.profile && <ProfileInfo of={b.profile} />}<Field label="Branch name" value={name} maxLength={120} onChange={e => setName(e.target.value)} error={tried && !name.trim() ? 'Fill this in.' : undefined} />
     <ChoiceFields modules={modules} limit={limit} logins={logins} onModules={setModules} onLimit={setLimit} onLogins={setLogins} tried={tried} />{+limit > 0 && +limit < b.used && <p className="note warn">{count(b.used, 'employee')} already active here. Nobody is switched off, but nobody can be added until the number is below the limit.</p>}{+logins > 0 && +logins < b.loggedIn && <p className="note warn">{b.loggedIn} are logged in now. Nobody is logged out, but nobody new can log in until the number is below the limit.</p>}
     {b.modules.some(m => !modules.includes(m)) && <p className="note">A module that is switched off is hidden. Its data stays.</p>}
     {many && <Switch label={`Use for every branch of ${company}`} help="The limits and modules, not the name." checked={everywhere} onChange={setEverywhere} />}
