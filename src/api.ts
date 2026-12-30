@@ -45,14 +45,13 @@ export interface Task {
 }
 export interface Voice { id: string; who: string | null; at: string; seconds: number; canDelete: boolean }
 export type Work = 'polish' | 'resize' | 'tighten' | 'join' | 'clean' | 'other';
-export type RepairStage = 'give' | 'karigar' | 'check' | 'call' | 'deliver' | 'delivered' | 'cancelled';
+export type RepairStage = 'give' | 'karigar' | 'deliver' | 'delivered' | 'cancelled';
 export interface Repair {
   id: string; number: string; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
-  karigar: { id: string; name: string; mobile: string | null } | null; karigarDue: string | null; callOn: string | null; amount: number | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
-  can: Record<'give' | 'back' | 'check' | 'call' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
+  karigar: { id: string; name: string; mobile: string | null } | null; karigarDue: string | null; amount: number | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
+  can: Record<'give' | 'back' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
 export interface RepairStep { id: string; at: string; step: 'received' | 'given' | 'back' | 'passed' | 'failed' | 'informed' | 'no_answer' | 'later' | 'message' | 'changed' | 'delivered' | 'cancelled'; who: string; karigar: string | null; weight: number | null; dueOn: string | null; note: string | null; photos: string[] }
-export interface Karigar { id: string; name: string; mobile: string | null; active: boolean; items: number }
 export type Purity = '22K' | '18K' | '14K' | 'silver' | 'other';
 export type OrderStage = 'send' | 'maker' | 'deliver' | 'delivered' | 'cancelled';
 export type MakerKind = 'karigar' | 'supplier';
@@ -62,7 +61,8 @@ export interface Order {
   can: Record<'send' | 'receive' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }
 export interface OrderStep { id: string; at: string; step: 'taken' | 'sent' | 'received' | 'matched' | 'returned' | 'purchased' | 'marking' | 'marked' | 'unmarked' | 'informed' | 'no_answer' | 'later' | 'shared' | 'message' | 'changed' | 'delivered' | 'cancelled'; who: string; maker: string | null; weight: number | null; dueOn: string | null; note: string | null; photos: string[] }
-export interface Maker { id: string; kind: MakerKind; name: string; mobile: string | null; active: boolean; items: number }
+/** repairs, orders and items count what is with them now. One who was used once cannot be deleted. */
+export interface Maker { id: string; kind: MakerKind; name: string; mobile: string | null; active: boolean; items: number; repairs: number; orders: number; used: boolean }
 
 /** The code is a key in words.ts, so every error has a clear message. */
 export class ApiError extends Error {

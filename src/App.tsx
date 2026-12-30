@@ -7,10 +7,12 @@ import { Customers } from './pages/Customers.tsx';
 import { Inquiries } from './pages/Inquiries.tsx';
 import { Products } from './pages/Products.tsx';
 import { IdleWatch, idleOver, usedNow } from './Idle.tsx';
-import { logoOf } from './pages/Company.tsx';
+import { BranchProfile, CompanyProfile, logoOf } from './pages/Company.tsx';
+import { ChangePassword } from './pages/Password.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Log } from './pages/Log.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
+import { Karigars } from './pages/Karigars.tsx';
 import { Orders } from './pages/Orders.tsx';
 import { Reports } from './pages/Reports.tsx';
 import { Repairs } from './pages/Repairs.tsx';
@@ -90,35 +92,40 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   if ((['customers', 'repairs', 'orders'] as const).some(a => me.rights[a].includes('view') && hasModule(company, branch, a))) list.push('customers');
   for (const area of ['customers', 'products', 'tasks', 'repairs', 'orders', 'reports'] as const)
     if (me.rights[area].includes('view') && (area === 'products' ? hasModule(company, branch, 'customers') || hasModule(company, branch, 'orders') : hasModule(company, branch, area === 'reports' ? 'customers' : area))) list.push(area === 'customers' ? 'inquiries' : area);
+  // One list of karigars for Repairs and Orders, for people who see the whole team's work.
+  if (me.scope === 'team' && (['repairs', 'orders'] as const).some(a => me.rights[a].includes('edit') && hasModule(company, branch, a))) list.push('karigars');
+  if (me.user.role === 'Owner') list.push('profile', 'branchProfile');
   if (isBoss(me)) list.push('staff');
   if (me.user.role === 'Owner') list.push('log');
   list.push('settings');
+  if (me.user.role === 'Owner' && !me.openedBy) list.push('changePassword');
   return list;
 }
-const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'reports', 'staff', 'log', 'settings'];
+const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'karigars', 'reports', 'profile', 'branchProfile', 'staff', 'log', 'changePassword', 'settings'];
 /** The menu in groups, so it stays short. Only one group is open at a time. */
-const GROUPS: { id: 'groupSales' | 'groupWork' | 'groupManage'; icon: IconName; pages: IconName[] }[] = [
+const GROUPS: { id: 'groupCompany' | 'groupSales' | 'groupWork'; icon: IconName; pages: IconName[] }[] = [
+  { id: 'groupCompany', icon: 'profile', pages: ['profile', 'branchProfile', 'staff', 'log', 'changePassword', 'settings'] },
   { id: 'groupSales', icon: 'store', pages: ['customers', 'inquiries', 'products'] },
-  { id: 'groupWork', icon: 'tasks', pages: ['tasks', 'repairs', 'orders'] },
-  { id: 'groupManage', icon: 'staff', pages: ['reports', 'staff', 'log', 'settings'] },
+  { id: 'groupWork', icon: 'tasks', pages: ['tasks', 'repairs', 'orders', 'karigars'] },
 ];
 /** The five buttons at the bottom of a phone. The other pages stay in the menu. */
 const TABS: IconName[] = ['dashboard', 'inquiries', 'tasks', 'repairs', 'orders', 'customers', 'products', 'reports', 'settings'];
 /** Pages that work today. The others are marked "Soon" in the menu. */
 const BUILT: IconName[] = ORDER;
 
-/** Someone with only a few pages sees them all at once. A group with one page is shown as that page. */
+/** Someone with only a few pages sees them all at once. A group with one page is shown as that page; Settings alone stays at the bottom. */
 function SideMenu({ menu, page, onGo }: { menu: IconName[]; page?: IconName; onGo: () => void }) {
   const mine = GROUPS.find(g => page && g.pages.includes(page))?.id, [open, setOpen] = useState<string | undefined>(mine);
   useEffect(() => { if (mine) setOpen(mine); }, [mine, page]);
   const link = (m: IconName) => <a key={m} href={'#' + m} title={t(m as Key)} aria-current={m === page ? 'page' : undefined} onClick={onGo}><Icon name={m} /><span>{t(m as Key)}</span>{!BUILT.includes(m) && <small className="soon">{t('soon')}</small>}</a>;
   const pages = ORDER.filter(m => menu.includes(m));
+  const lone = !pages.includes('staff') && !pages.includes('profile');
   if (pages.length <= 6) return <nav aria-label={t('menu')}>{pages.map(link)}</nav>;
   return <nav aria-label={t('menu')}>{pages.includes('dashboard') && link('dashboard')}
-    {GROUPS.map(g => { const own = g.pages.filter(m => pages.includes(m)), shown = open === g.id; if (own.length < 2) return own.map(link);
+    {GROUPS.map(g => { if (g.id === 'groupCompany' && lone) return null; const own = g.pages.filter(m => pages.includes(m)), shown = open === g.id; if (own.length < 2) return own.map(link);
       return <div key={g.id} className={`navgroup${shown ? '' : ' shut'}${mine === g.id ? ' here' : ''}`}>
         <button type="button" aria-expanded={shown} aria-controls={g.id} onClick={() => setOpen(shown ? undefined : g.id)}><Icon name={g.icon} /><span>{t(g.id)}</span><Icon name="down" /></button>
-        <div id={g.id} role="group" aria-label={t(g.id)}>{own.map(link)}</div></div>; })}</nav>;
+        <div id={g.id} role="group" aria-label={t(g.id)}>{own.map(link)}</div></div>; })}{pages.includes('reports') && link('reports')}{lone && link('settings')}</nav>;
 }
 
 function PlaceMenu({ me, company, place, setPlace }: { me: Me; company: Company; place: Place; setPlace: (p: Place) => void }) {
@@ -140,7 +147,8 @@ function PlaceList({ me, place, pick }: { me: Me; place: Place; pick: (p: Place)
 function Shell({ me, company, place, setPlace, logout, reload, refresh }: { reload: () => Promise<void>; refresh: () => void; me: Me; company: Company; place: Place; setPlace: (p: Place) => void; logout: () => void }) {
   const [leaving, setLeaving] = useState<() => void>(), leave = useCallback((go: () => void) => { if (unsaved.any()) setLeaving(() => go); else go(); }, []);
   const [wanted, sub] = useHash(leave).split('/'), menu = menuFor(me, company, place.branch), [open, setOpen] = useState(false), [small, setSmall] = useState(() => localStorage.getItem('menu') === 'small');
-  const page = menu.find(m => m === wanted) ?? menu.find(m => m !== 'settings');
+  // The Company profile was inside Settings before, so an old link still opens it.
+  const page = menu.find(m => m === (wanted === 'settings' && sub === 'company' ? 'profile' : wanted)) ?? menu.find(m => m !== 'settings');
   const fold = () => { localStorage.setItem('menu', small ? '' : 'small'); setSmall(!small); };
   useEffect(() => { if (!open) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open]);
   // Choosing a branch refreshes everything: the page starts again from the top with that branch, and modules, rights and subscription are read again.
@@ -154,14 +162,18 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   else if (page === 'tasks') content = <Tasks key={where} me={me} place={place} />;
   else if (page === 'repairs') content = <Repairs key={where} me={me} place={place} />;
   else if (page === 'orders') content = <Orders key={where} me={me} place={place} />;
+  else if (page === 'karigars') content = <Karigars key={where} me={me} place={place} />;
   else if (page === 'reports') content = <Reports key={where} me={me} place={place} />;
-  else if (page === 'settings') content = <Settings key={where} me={me} place={place} sub={sub} refresh={refresh} />;
+  else if (page === 'profile') content = <CompanyProfile key={where} me={me} place={place} refresh={refresh} />;
+  else if (page === 'branchProfile') content = <BranchProfile key={where} me={me} place={place} />;
+  else if (page === 'changePassword') content = <ChangePassword key={where} username={me.user.username} />;
+  else if (page === 'settings') content = <Settings key={where} me={me} sub={sub} refresh={refresh} />;
   else if (page === 'log') content = <Log key={where} place={place} sub={sub} />;
   else if (page === 'staff') content = sub === 'add' ? <AddStaff key={where} me={me} place={place} /> : <Staff key={where} me={me} sub={sub} place={place} />;
   else content = <><div className="card empty"><i className="tile"><Icon name={page ?? 'shield'} /></i><div><h2>{t(page ? 'notBuilt' : 'nothing')}</h2><p>{t(page ? 'notBuiltHelp' : 'nothingHelp')}</p></div></div></>;
   // The name of the open page is in the top bar, and on a phone above the page. Only one of the two is shown.
-  const title = page && <div className="now"><div><h1>{t(page === 'staff' && sub === 'add' ? 'addEmployee' : page as Key)}</h1><p>{t(page === 'dashboard' && !isBoss(me) ? me.user.role === 'Viewer' ? 'teamWorkInfo' : 'myWorkInfo' : page === 'settings' && me.user.role === 'Owner' ? 'settingsOwner' : `${page}Info` as Key)}</p></div></div>;
-  return <div className={`shell app${small ? ' small' : ''}${open ? ' open' : ''}${page === 'settings' || page === 'log' ? ' plain' : ''}`}>
+  const title = page && <div className="now"><div><h1>{t(page === 'staff' && sub === 'add' ? 'addEmployee' : page as Key)}</h1><p>{t(page === 'dashboard' && !isBoss(me) ? me.user.role === 'Viewer' ? 'teamWorkInfo' : 'myWorkInfo' : `${page}Info` as Key)}</p></div></div>;
+  return <div className={`shell app${small ? ' small' : ''}${open ? ' open' : ''}${page === 'settings' || page === 'profile' || page === 'branchProfile' || page === 'changePassword' || page === 'log' ? ' plain' : ''}`}>
     <aside className="side"><div className="firmtop"><span className="seal"><Mark small /></span><p><b>{company.name}</b><small>{t(me.user.role)}</small></p></div>
       <SideMenu menu={menu} page={page} onGo={() => setOpen(false)} />
       <button type="button" className="fold" aria-label={t(small ? 'openMenu' : 'foldMenu')} title={t(small ? 'openMenu' : 'foldMenu')} onClick={fold}><Icon name="panel" /><span>{t('foldMenu')}</span></button>
