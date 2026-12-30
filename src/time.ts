@@ -19,4 +19,8 @@ export function day(d: string) {
   return (d.slice(0, 4) === now.slice(0, 4) ? short : full).format(noon(d));
 }
 export const when = (at: string) => `${day(dayOf(at))}, ${time(at)}`;
+const months = make({ month: 'long', year: 'numeric' });
+/** December 2026, from 2026-12 */
+export const monthName = (m: string) => months.format(noon(m + '-01'));
+export const addMonths = (m: string, n: number) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
 export const money = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });

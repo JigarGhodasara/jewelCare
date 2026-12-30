@@ -84,7 +84,7 @@ export const BASE = ADMIN ? '/api/v1/platform' : '/api/v1/tenant';
 
 /** Sends one picture and returns its ID. It is kept only when the form it belongs to is saved. */
 export const upload = async (picture: Blob) => (await api<{ id: string }>('POST', '/photos', picture)).id;
-export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, { method, headers: { 'x-jewel': '1', ...(body !== undefined && { 'content-type': body instanceof Blob ? body.type : 'application/json' }) }, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });

@@ -112,4 +112,4 @@ textarea { width: 100%; background: var(--surface); padding: 12px 12px; border: 
 /* Tasks nobody is doing now, waiting to be given again. */
 .tocheck.again { border-color: var(--bad-line); } .tocheck.again > header { display: flex; align-items: center; gap: 8px; background: var(--bad-bg); } .tocheck.again .count { min-width: 24px; padding: 2px 8px; border-radius: 6px; background: var(--bad-fill); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; } .tocheck.again .link { margin-left: auto; }
 /* Two boxes side by side stay level when one label takes two lines. On a phone three buttons in a row need less space around the words. */
-.sheet .two:not(:has(.error)) { align-items: end; } @media (max-width: 640px) { .sheet .tools3 { display: grid; grid-template-columns: 1fr 1.4fr 1fr; } .sheet .tools3 .btn { padding-inline: 6px; gap: 6px; } }
+.sheet .two:not(:has(.error)) { align-items: end; } @media (max-width: 640px) { .sheet .tools3 { display: grid; grid-template-columns: 1fr 1fr; } .sheet .tools3 .btn { padding-inline: 6px; gap: 6px; } }

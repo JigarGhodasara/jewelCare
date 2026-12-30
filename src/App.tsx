@@ -13,6 +13,8 @@ import { Settings } from './pages/Settings.tsx';
 import { Log } from './pages/Log.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
 import { Karigars } from './pages/Karigars.tsx';
+import { Leaves } from './pages/Leaves.tsx';
+import { MySalary, Payroll } from './pages/Payroll.tsx';
 import { Orders } from './pages/Orders.tsx';
 import { Reports } from './pages/Reports.tsx';
 import { Repairs } from './pages/Repairs.tsx';
@@ -94,6 +96,7 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
     if (me.rights[area].includes('view') && (area === 'products' ? hasModule(company, branch, 'customers') || hasModule(company, branch, 'orders') || hasModule(company, branch, 'repairs') : hasModule(company, branch, area === 'reports' ? 'customers' : area))) list.push(area === 'customers' ? 'inquiries' : area);
   // One list of karigars for Repairs and Orders, for people who see the whole team's work.
   if (me.scope === 'team' && (['repairs', 'orders'] as const).some(a => me.rights[a].includes('edit') && hasModule(company, branch, a))) list.push('karigars');
+  list.push(me.user.role === 'Owner' ? 'payroll' : 'mySalary', 'leave'); // everybody: an employee asks for leave, the Owner answers
   if (me.user.role === 'Owner') list.push('profile', 'branchProfile');
   if (isBoss(me)) list.push('staff');
   if (me.user.role === 'Owner') list.push('log');
@@ -101,12 +104,13 @@ function menuFor(me: Me, company: Company, branch: string): IconName[] {
   if (me.user.role === 'Owner' && !me.openedBy) list.push('changePassword');
   return list;
 }
-const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'karigars', 'reports', 'profile', 'branchProfile', 'staff', 'log', 'changePassword', 'settings'];
+const ORDER: IconName[] = ['dashboard', 'customers', 'inquiries', 'products', 'tasks', 'repairs', 'orders', 'karigars', 'reports', 'profile', 'branchProfile', 'staff', 'payroll', 'mySalary', 'leave', 'log', 'changePassword', 'settings'];
 /** The menu in groups, so it stays short. Only one group is open at a time. */
-const GROUPS: { id: 'groupCompany' | 'groupSales' | 'groupWork'; icon: IconName; pages: IconName[] }[] = [
+const GROUPS: { id: 'groupCompany' | 'groupSales' | 'groupWork' | 'groupPayroll'; icon: IconName; pages: IconName[] }[] = [
   { id: 'groupCompany', icon: 'profile', pages: ['profile', 'branchProfile', 'staff', 'log', 'changePassword', 'settings'] },
   { id: 'groupSales', icon: 'store', pages: ['customers', 'inquiries', 'products'] },
   { id: 'groupWork', icon: 'tasks', pages: ['tasks', 'repairs', 'orders', 'karigars'] },
+  { id: 'groupPayroll', icon: 'payroll', pages: ['payroll', 'mySalary', 'leave'] },
 ];
 /** The five buttons at the bottom of a phone. The other pages stay in the menu. */
 const TABS: IconName[] = ['dashboard', 'inquiries', 'tasks', 'repairs', 'orders', 'customers', 'products', 'reports', 'settings'];
@@ -122,10 +126,10 @@ function SideMenu({ menu, page, onGo }: { menu: IconName[]; page?: IconName; onG
   const lone = !pages.includes('staff') && !pages.includes('profile');
   if (pages.length <= 6) return <nav aria-label={t('menu')}>{pages.map(link)}</nav>;
   return <nav aria-label={t('menu')}>{pages.includes('dashboard') && link('dashboard')}
-    {GROUPS.map(g => { if (g.id === 'groupCompany' && lone) return null; const own = g.pages.filter(m => pages.includes(m)), shown = open === g.id; if (own.length < 2) return own.map(link);
+    {GROUPS.map(g => { if ((g.id === 'groupCompany' || g.id === 'groupPayroll') && lone) return null; const own = g.pages.filter(m => pages.includes(m)), shown = open === g.id; if (own.length < 2) return own.map(link);
       return <div key={g.id} className={`navgroup${shown ? '' : ' shut'}${mine === g.id ? ' here' : ''}`}>
         <button type="button" aria-expanded={shown} aria-controls={g.id} onClick={() => setOpen(shown ? undefined : g.id)}><Icon name={g.icon} /><span>{t(g.id)}</span><Icon name="down" /></button>
-        <div id={g.id} role="group" aria-label={t(g.id)}>{own.map(link)}</div></div>; })}{pages.includes('reports') && link('reports')}{lone && link('settings')}</nav>;
+        <div id={g.id} role="group" aria-label={t(g.id)}>{own.map(link)}</div></div>; })}{pages.includes('reports') && link('reports')}{lone && link('mySalary')}{lone && link('leave')}{lone && link('settings')}</nav>;
 }
 
 function PlaceMenu({ me, company, place, setPlace }: { me: Me; company: Company; place: Place; setPlace: (p: Place) => void }) {
@@ -148,7 +152,7 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   const [leaving, setLeaving] = useState<() => void>(), leave = useCallback((go: () => void) => { if (unsaved.any()) setLeaving(() => go); else go(); }, []);
   const [wanted, sub] = useHash(leave).split('/'), menu = menuFor(me, company, place.branch), [open, setOpen] = useState(false), [small, setSmall] = useState(() => localStorage.getItem('menu') === 'small');
   // The Company profile was inside Settings before, so an old link still opens it.
-  const page = menu.find(m => m === (wanted === 'settings' && sub === 'company' ? 'profile' : wanted)) ?? menu.find(m => m !== 'settings');
+  const page = menu.find(m => m === (wanted === 'settings' && sub === 'company' ? 'profile' : wanted)) ?? menu.find(m => m !== 'settings' && m !== 'leave' && m !== 'mySalary') ?? 'leave';
   const fold = () => { localStorage.setItem('menu', small ? '' : 'small'); setSmall(!small); };
   useEffect(() => { if (!open) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open]);
   // Choosing a branch refreshes everything: the page starts again from the top with that branch, and modules, rights and subscription are read again.
@@ -163,6 +167,9 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
   else if (page === 'repairs') content = <Repairs key={where} me={me} place={place} />;
   else if (page === 'orders') content = <Orders key={where} me={me} place={place} />;
   else if (page === 'karigars') content = <Karigars key={where} me={me} place={place} />;
+  else if (page === 'payroll') content = <Payroll key={where} me={me} place={place} />;
+  else if (page === 'mySalary') content = <MySalary key={where} me={me} place={place} />;
+  else if (page === 'leave') content = <Leaves key={where} me={me} place={place} sub={sub} />;
   else if (page === 'reports') content = <Reports key={where} me={me} place={place} />;
   else if (page === 'profile') content = <CompanyProfile key={where} me={me} place={place} refresh={refresh} />;
   else if (page === 'branchProfile') content = <BranchProfile key={where} me={me} place={place} />;
