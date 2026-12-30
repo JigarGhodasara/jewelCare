@@ -4,18 +4,16 @@ import { usedNow } from '../Idle.tsx';
 import { DEFAULT_LOOK, THEMES, savedLook, showLook, themeName, type Look, type Theme } from '../look.ts';
 import { Btn, ErrorNote, Field, Icon, onSubmit, useSave, useToast, useUnsaved, type IconName } from '../ui.tsx';
 import { t, type Key } from '../words.ts';
-import { CompanyProfile } from './Company.tsx';
-import type { Place } from './Entry.tsx';
 import './settings.css';
 
-/* Everything a person can set, on one page. The Company profile is only for the Owner; theme and idle log out are for everybody, each for themselves. */
-type Tab = 'company' | 'theme' | 'idle';
-const ICON: Record<Tab, IconName> = { company: 'store', theme: 'sun', idle: 'clock' }, NAME: Record<Tab, Key> = { company: 'profile', theme: 'theme', idle: 'idleSet' };
+/* Everything a person can set, on one page. Theme and idle log out are for everybody, each for themselves. The Company profile and the password have their own pages. */
+type Tab = 'theme' | 'idle';
+const ICON: Record<Tab, IconName> = { theme: 'sun', idle: 'clock' }, NAME: Record<Tab, Key> = { theme: 'theme', idle: 'idleSet' };
 
-export function Settings({ me, place, sub, refresh }: { me: Me; place: Place; sub?: string; refresh: () => void }) {
-  const tabs: Tab[] = [...(me.user.role === 'Owner' ? ['company'] as const : []), 'theme', ...(me.openedBy ? [] : ['idle'] as const)], tab = tabs.find(x => x === sub) ?? tabs[0]!;
+export function Settings({ me, sub, refresh }: { me: Me; sub?: string; refresh: () => void }) {
+  const tabs: Tab[] = ['theme', ...(me.openedBy ? [] : ['idle'] as const)], tab = tabs.find(x => x === sub) ?? tabs[0]!;
   return <><div className="bar"><nav className="tabs" aria-label={t('settings')}>{tabs.map(x => <a key={x} href={'#settings/' + x} aria-current={x === tab ? 'page' : undefined}><Icon name={ICON[x]} />{t(NAME[x])}</a>)}</nav></div>
-    {tab === 'company' ? <CompanyProfile key={place.company} me={me} place={place} refresh={refresh} /> : tab === 'theme' ? <ThemeCard /> : <IdleCard key={me.idle} minutes={me.idle} refresh={refresh} />}</>;
+    {tab === 'theme' ? <ThemeCard /> : <IdleCard key={me.idle} minutes={me.idle} refresh={refresh} />}</>;
 }
 /** Shown at once and kept in this browser, so there is no Save button. */
 function ThemeCard() {
