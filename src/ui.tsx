@@ -142,7 +142,9 @@ export const useToast = () => useContext(ToastContext);
 export function Toasts({ children }: { children: ReactNode }) {
   const [m, set] = useState<{ key: Key }>(), say = useCallback((key: Key) => set({ key }), []);
   useEffect(() => { if (!m) return; const id = setTimeout(() => set(undefined), 4000); return () => clearTimeout(id); }, [m]);
-  return <ToastContext value={say}>{children}<div className="toasts" role="status">{m && <p><Icon name="check" />{t(m.key)}</p>}</div></ToastContext>;
+  // An open dialog lies above the page, so the message goes above the dialog.
+  const box = useRef<HTMLDivElement>(null); useEffect(() => { const b = box.current; if (!b?.showPopover) return; if (b.matches(':popover-open')) b.hidePopover(); if (m) b.showPopover(); }, [m]);
+  return <ToastContext value={say}>{children}<div className="toasts" role="status" popover="manual" ref={box}>{m && <p><Icon name="check" />{t(m.key)}</p>}</div></ToastContext>;
 }
 
 /** Runs a save: blocks double clicks, and keeps the form filled in if it fails. */
@@ -184,5 +186,12 @@ export function Confirm({ title, text, yes, no, icon = 'power', onYes, onClose, 
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => { ref.current?.showModal(); }, []);
   return <dialog ref={ref} onClose={onClose} aria-labelledby={id}><i className="tile bad"><Icon name={icon} /></i><div><h2 id={id}>{title}</h2><p className="help">{text}</p></div>
-    <div className="row end"><Btn onClick={() => ref.current?.close()}>{no ?? t('cancel')}</Btn><Btn kind="danger" busy={busy} onClick={onYes}>{yes}</Btn></div></dialog>;
+    <div className="row end"><Btn type="button" onClick={() => ref.current?.close()}>{no ?? t('cancel')}</Btn><Btn type="button" kind="danger" busy={busy} onClick={onYes}>{yes}</Btn></div></dialog>;
+}
+
+let asked: (() => void) | undefined;
+/** Asks before typed text is lost. Only one such question is open at a time: a new one takes the place of the old one. */
+export function LeaveAsk({ onYes, onClose }: { onYes: () => void; onClose: () => void }) {
+  const [shut] = useState(() => onClose); useEffect(() => { asked?.(); asked = shut; return () => { if (asked === shut) asked = undefined; }; }, [shut]);
+  return <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={onYes} onClose={onClose} />;
 }

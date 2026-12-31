@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Maker } from './api.ts';
-import { Btn, ErrorNote, Field, Icon, Pick, useLoad, useSave } from './ui.tsx';
-import { post } from './work.tsx';
+import { Btn, ErrorNote, Field, Icon, LeaveAsk, Pick, useLoad, useSave } from './ui.tsx';
+import { post, useTyped } from './work.tsx';
 import { t, type Key } from './words.ts';
 
 /* Repairs and Orders use the same list of karigars. It is managed on the Karigars page. */
@@ -16,10 +16,10 @@ export function KarigarPick({ company, value, onChange, error, only = false }: {
 }
 /** Not a form of its own, because it is inside one. */
 function NewKarigar({ company, onAdded, onClose }: { company: string; onAdded: (m: Maker) => Promise<void>; onClose: () => void }) {
-  const { busy, error, save } = useSave(), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [tried, setTried] = useState(false);
+  const { busy, error, save } = useSave(), [name, setName] = useState(''), [mobile, setMobile] = useState(''), [tried, setTried] = useState(false), [asking, setAsking] = useState(false), typed = !!(name || mobile); useTyped(typed && !busy);
   const add = () => { setTried(true); if (!name.trim() || !okMobile(mobile)) return; void save(async () => { const { id } = await post<{ id: string }>('/makers', { company, kind: 'karigar', name, mobile }); await onAdded({ id, kind: 'karigar', name: name.trim(), mobile: mobile || null, active: true, items: 0, repairs: 0, orders: 0, used: false }); }); };
   return <div className="newkarigar" onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); add(); } }}><div className="two"><Field label={t('karigarName')} value={name} onChange={e => setName(e.target.value)} error={tried && !name.trim() ? t('required') : undefined} maxLength={80} autoFocus autoComplete="off" /><Field label={t('mobileOptional')} value={mobile} onChange={e => setMobile(e.target.value.replace(/\D/g, ''))} error={tried && !okMobile(mobile) ? t('mobile10') : undefined} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" /></div>
-    <ErrorNote code={error} /><div className="row end"><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn type="button" kind="main" busy={busy} onClick={add}>{t('add')}</Btn></div></div>;
+    <ErrorNote code={error} /><div className="row end"><Btn type="button" disabled={busy} onClick={() => typed ? setAsking(true) : onClose()}>{t('cancel')}</Btn><Btn type="button" kind="main" busy={busy} onClick={add}>{t('add')}</Btn></div>{asking && <LeaveAsk onYes={onClose} onClose={() => setAsking(false)} />}</div>;
 }
 
 /** The four steps with their names. "step" is the one to do next. */

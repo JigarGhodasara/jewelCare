@@ -113,3 +113,7 @@ textarea { width: 100%; background: var(--surface); padding: 12px 12px; border: 
 .tocheck.again { border-color: var(--bad-line); } .tocheck.again > header { display: flex; align-items: center; gap: 8px; background: var(--bad-bg); } .tocheck.again .count { min-width: 24px; padding: 2px 8px; border-radius: 6px; background: var(--bad-fill); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; } .tocheck.again .link { margin-left: auto; }
 /* Two boxes side by side stay level when one label takes two lines. On a phone three buttons in a row need less space around the words. */
 .sheet .two:not(:has(.error)) { align-items: end; } @media (max-width: 640px) { .sheet .tools3 { display: grid; grid-template-columns: 1fr 1fr; } .sheet .tools3 .btn { padding-inline: 6px; gap: 6px; } }
+/* A long form on a computer: two columns, so it fits without scrolling. On a phone everything is one below the other. */
+.pair, .trio, .instack { display: grid; gap: 16px 20px; align-items: start; min-width: 0; } .pair > *, .trio > * { min-width: 0; } .trio { grid-template-columns: 1fr 1fr; } .trio > :nth-child(3) { grid-column: 1 / -1; }
+@media (min-width: 760px) { .drawer.wide { width: min(860px, calc(100vw - 48px)); } .drawer.wide .sheet > form { gap: 16px; } .wide .pair { grid-template-columns: 1fr 1fr; } .wide .pair > :only-child { grid-column: 1 / -1; } .wide .trio { grid-template-columns: 1fr 1fr 1.4fr; } .wide .trio > :nth-child(3) { grid-column: auto; } }
+.stepform { scroll-margin-top: 62px; }

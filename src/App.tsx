@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ApiError, api, enter, whenFull, type Full, hasModule, whenSignedOut, type Company, type Me } from './api.ts';
 import { t, type Key } from './words.ts';
-import { Login, NewPassword, Select, rememberShop, type Place } from './pages/Entry.tsx';
+import { Login, NewPassword, Select, type Place } from './pages/Entry.tsx';
 import { Mark } from './Logo.tsx';
 import { Customers } from './pages/Customers.tsx';
 import { Inquiries } from './pages/Inquiries.tsx';
@@ -24,7 +24,7 @@ import { AddStaff, Staff } from './pages/Staff.tsx';
 import { FullDialog, Notices } from './Notices.tsx';
 import './look.css';
 import './panel.css';
-import { useToast, Avatar, Confirm, FindBox, Icon, Menu, MenuItem, Pick, Toasts, Waiting, unsaved, type IconName } from './ui.tsx';
+import { useToast, Avatar, FindBox, LeaveAsk, Icon, Menu, MenuItem, Pick, Toasts, Waiting, unsaved, type IconName } from './ui.tsx';
 
 const savedPlace = (): Place | null => { try { return JSON.parse(sessionStorage.getItem('place') ?? 'null'); } catch { return null; } };
 export const canSeeAll = (me: Me, c: Company) => me.user.role === 'Owner' && c.branches.length > 1;
@@ -54,7 +54,7 @@ export function App() {
       const m = await api<Me>('GET', '/me'), p = savedPlace();
       if (!m.openedBy) { if (idleOver(m.idle)) { await api('POST', '/logout?why=idle').catch(() => { /* the server ends it too */ }); setWhy('idle'); setPlace(null); return setMe(null); } usedNow(); }
       if (p && !m.mustChange) await enter(p.branch).catch(e => { if (e instanceof ApiError && e.code === 'logins_full') setPlace(null); });
-      setMe(m); if (!m.openedBy) rememberShop({ name: m.companies[0]?.name }); }
+      setMe(m); }
     catch (e) { if (e instanceof ApiError && e.status === 401) setMe(null); else setFailed(e instanceof ApiError ? e.code : 'server'); }
   }, [setPlace]);
   const [full, setFull] = useState<Full>(), out = useCallback(async () => { try { await api('POST', '/logout?why=idle'); } catch { /* the server ends it too */ } setWhy('idle'); setFull(undefined); setMe(null); setPlace(null); }, [setPlace]);
@@ -192,6 +192,6 @@ function Shell({ me, company, place, setPlace, logout, reload, refresh }: { relo
       <PlaceMenu me={me} company={company} place={place} setPlace={choose} /></header>
       <main className="body">{title}<Notices me={me} company={company} place={place} reload={reload} logout={() => leave(logout)} />{content}</main></div>
     <nav className="tabbar" aria-label={t('menu')}>{TABS.filter(m => menu.includes(m)).slice(0, 5).map(m => <a key={m} href={'#' + m} aria-current={m === page ? 'page' : undefined}><Icon name={m} />{t(m !== 'dashboard' ? m as Key : isBoss(me) ? 'home' : 'todayTab')}</a>)}</nav>
-    {leaving && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => { unsaved.clear(); setLeaving(undefined); leaving(); }} onClose={() => setLeaving(undefined)} />}
+    {leaving && <LeaveAsk onYes={() => { unsaved.clear(); setLeaving(undefined); leaving(); }} onClose={() => setLeaving(undefined)} />}
   </div>;
 }

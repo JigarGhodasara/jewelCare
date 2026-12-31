@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode, type TextareaHTMLAttributes, useId } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TextareaHTMLAttributes, useId } from 'react';
 import { ApiError, api, upload, type Area as Module, type Me, type Person } from './api.ts';
 import { DateBox } from './calendar.tsx';
 import type { Place } from './pages/Entry.tsx';
 import { addDays, today, when } from './time.ts';
-import { Btn, Confirm, Icon, unsaved, useLoad, useUnsaved } from './ui.tsx';
+import { Btn, Icon, LeaveAsk, useLoad, useUnsaved } from './ui.tsx';
 import { t, type Key } from './words.ts';
 import './work.css';
 
@@ -18,6 +18,8 @@ export function WorkBtn({ me, place, module, ...rest }: { me: Me; place: Place; 
   const off = !branchesOf(me, place, module).length; return <Btn {...rest} disabled={off || rest.disabled} title={off ? t('ended') : undefined} />;
 }
 export const usePeople = (place: Place, area: 'tasks' | 'customers' | 'repairs' | 'orders') => useLoad<Person[]>(`/people?${where(place)}&area=${area}`);
+/** The names in a filter. The Owner is not an employee, but has work too, so they come first as "Me". */
+export const withMe = (me: Me, people: Person[]) => [...(me.user.role === 'Owner' || people.some(p => p.id === me.user.id) ? [{ value: me.user.id, label: `${me.user.name} (${t('me')})` }] : []), ...people.filter(p => p.id !== me.user.id).map(p => ({ value: p.id, label: p.name }))];
 /** Loads again every half minute and when the person comes back to this window, so everyone sees the same work. */
 export function useLive(reload: () => Promise<void>) {
   useEffect(() => {
@@ -39,17 +41,30 @@ export function useWide(px: number) {
 export type Tone = 'late' | 'due' | 'good' | 'check' | 'plain';
 export const Status = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={'status ' + tone}>{children}</span>;
 
+/** What the parts inside a dialog may ask of it: leave the form, or remember that something is typed in a part of it. */
+const InDialog = createContext<{ leave: (go: () => void) => void; mark: (part: object, typed: boolean) => void }>({ leave: go => go(), mark: () => {} });
+type Press = Parameters<typeof Btn>[0] & { onClick: () => void };
+/** A button that leaves what is typed. It asks first, the same as the close button. */
+export function LeaveBtn({ onClick, ...rest }: Press) { const { leave } = useContext(InDialog); return <Btn type="button" {...rest} onClick={() => leave(onClick)} />; }
+export const Cancel = ({ word = 'cancel', ...rest }: { word?: Key } & Press) => <LeaveBtn {...rest}>{t(word)}</LeaveBtn>;
+/** The same for a plain button or a link. */
+export function LeaveLink({ onClick, ...rest }: { onClick: () => void; className?: string; children: ReactNode }) { const { leave } = useContext(InDialog); return <button type="button" {...rest} onClick={() => leave(onClick)} />; }
+/** For a small form inside a form, which keeps its own text. */
+export function useTyped(typed: boolean) { const { mark } = useContext(InDialog), [part] = useState(() => ({})); useUnsaved(typed); useEffect(() => { mark(part, typed); return () => mark(part, false); }, [mark, part, typed]); }
+
 /** A dialog in the middle of the screen. It asks before closing when something is not saved. */
-export function Drawer({ title, sub, dirty = false, onClose, children }: { title: string; sub?: ReactNode; dirty?: boolean; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null), [asking, setAsking] = useState(false), id = useId();
+export function Drawer({ title, sub, dirty = false, wide = false, top, onClose, children }: { title: string; sub?: ReactNode; dirty?: boolean; /** For a long form: two columns on a computer, so it fits without scrolling. */ wide?: boolean; /** The dialog goes back to its top when this changes. */ top?: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null), [asking, setAsking] = useState<() => void>(), id = useId(), typed = useRef(new Set<object>()), now = useRef(dirty); now.current = dirty;
+  const inside = useMemo(() => ({ leave: (go: () => void) => { if (now.current || typed.current.size) setAsking(() => go); else go(); }, mark: (part: object, on: boolean) => { if (on) typed.current.add(part); else typed.current.delete(part); } }), []);
+  const before = useRef(top); useEffect(() => { if (before.current !== undefined && before.current !== top) ref.current?.scrollTo({ top: 0 }); before.current = top; }, [top]);
   useUnsaved(dirty); // A form can mark the box to start in with data-first. Otherwise the browser would start at the close button.
   useEffect(() => { ref.current?.showModal(); ref.current?.querySelector<HTMLElement>('[data-first]')?.focus(); }, []);
-  const leave = () => dirty ? setAsking(true) : onClose();
+  const leave = () => inside.leave(onClose);
   // The scroll bar belongs to the dialog itself, so only a press outside its edges closes it.
   const outside = (e: { target: unknown; clientX: number; clientY: number }) => { const d = ref.current; if (!d || e.target !== d) return false; const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-  return <><dialog className="drawer" ref={ref} aria-labelledby={id} onCancel={e => { if (e.target === ref.current) { e.preventDefault(); leave(); } }} onMouseDown={e => { if (outside(e)) leave(); }}>
-      <div className="sheet"><header><div><h2 id={id}>{title}</h2>{sub && <div className="sub">{sub}</div>}</div><button type="button" className="close" aria-label={t('close')} onClick={leave}><Icon name="close" /></button></header>{children}</div>
-      {asking && <Confirm icon="alert" title={t('leaveTitle')} text={t('leaveHelp')} yes={t('leaveYes')} no={t('stay')} onYes={() => { unsaved.clear(); onClose(); }} onClose={() => setAsking(false)} />}</dialog></>;
+  return <><dialog className={'drawer' + (wide ? ' wide' : '')} ref={ref} aria-labelledby={id} onCancel={e => { if (e.target === ref.current) { e.preventDefault(); leave(); } }} onMouseDown={e => { if (outside(e)) leave(); }}>
+      <div className="sheet"><header><div><h2 id={id}>{title}</h2>{sub && <div className="sub">{sub}</div>}</div><button type="button" className="close" aria-label={t('close')} onClick={leave}><Icon name="close" /></button></header><InDialog value={inside}>{children}</InDialog></div>
+      {asking && <LeaveAsk onYes={() => { setAsking(undefined); asking(); }} onClose={() => setAsking(undefined)} />}</dialog></>;
 }
 export function Area({ label, error, ...rest }: { label: string; error?: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId();
@@ -65,22 +80,22 @@ export const Switch = ({ label, help, checked, onChange }: { label: string; help
 
 export const Photos = ({ ids }: { ids: string[] }) => <div className="photos">{ids.map((id, i) => <a key={id} href={'/api/v1/tenant/photos/' + id} target="_blank" rel="noreferrer"><img src={'/api/v1/tenant/photos/' + id} alt={t('photoN', { n: i + 1 })} loading="lazy" /></a>)}</div>;
 /** Makes the picture smaller before sending, so it is quick on a phone. */
-export async function smaller(file: File) {
+export async function smaller(file: File, most = 1600) {
   let picture: ImageBitmap; try { picture = await createImageBitmap(file); } catch { throw new ApiError('bad_photo', 400); }
-  const scale = Math.min(1, 1600 / Math.max(picture.width, picture.height)), canvas = document.createElement('canvas');
+  const scale = Math.min(1, most / Math.max(picture.width, picture.height)), canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(picture.width * scale)); canvas.height = Math.max(1, Math.round(picture.height * scale));
   const pen = canvas.getContext('2d')!; pen.fillStyle = '#fff'; pen.fillRect(0, 0, canvas.width, canvas.height); pen.drawImage(picture, 0, 0, canvas.width, canvas.height); picture.close();
   return new Promise<Blob>((done, fail) => canvas.toBlob(b => b ? done(b) : fail(new ApiError('bad_photo', 400)), 'image/jpeg', .82));
 }
-export function PhotoPicker({ label, ids, onChange, error }: { label: string; ids: string[]; onChange: (ids: string[]) => void; error?: string }) {
+export function PhotoPicker({ label, ids, onChange, error, most = 6, size }: { label: string; ids: string[]; onChange: (ids: string[]) => void; error?: string; most?: number; /** The longest side to save, in pixels. */ size?: number }) {
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string>(), latest = useRef(ids); latest.current = ids;
   const add = async (files: File[]) => {
     setBusy(true); setProblem(undefined);
-    try { for (const f of files.slice(0, 6 - latest.current.length)) { const id = await upload(await smaller(f)); onChange(latest.current = [...latest.current, id]); } } catch (e) { setProblem(e instanceof ApiError ? e.code : 'server'); } finally { setBusy(false); }
+    try { for (const f of files.slice(0, most - latest.current.length)) { const id = await upload(await smaller(f, size)); onChange(latest.current = [...latest.current, id]); } } catch (e) { setProblem(e instanceof ApiError ? e.code : 'server'); } finally { setBusy(false); }
   };
   const note = problem ? t(problem as Key) : error;
   return <div className="field"><b>{label}</b><div className="photos">{ids.map((id, i) => <span key={id}><img src={'/api/v1/tenant/photos/' + id} alt={t('photoN', { n: i + 1 })} /><button type="button" aria-label={t('removePhoto', { n: i + 1 })} onClick={() => onChange(ids.filter(x => x !== id))}><Icon name="close" /></button></span>)}
-    {ids.length < 6 && <label className="addphoto" aria-busy={busy}><input type="file" accept="image/*" multiple disabled={busy} onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; void add(files); }} />{busy ? <span className="spin" /> : <Icon name="camera" />}<span>{t('addPhoto')}</span></label>}</div>{note && <p className="error" role="alert">{note}</p>}</div>;
+    {ids.length < most && <label className="addphoto" aria-busy={busy}><input type="file" accept="image/*" multiple={most > 1} disabled={busy} onChange={e => { const files = [...e.target.files ?? []]; e.target.value = ''; void add(files); }} />{busy ? <span className="spin" /> : <Icon name="camera" />}<span>{t('addPhoto')}</span></label>}</div>{note && <p className="error" role="alert">{note}</p>}</div>;
 }
 
 export interface Step { at: string; action: string; who: string | null; reason: string | null }

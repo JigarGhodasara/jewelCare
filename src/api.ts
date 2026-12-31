@@ -30,10 +30,10 @@ export type Result = 'open' | 'bought' | 'not';
 export type Reason = 'price' | 'design' | 'size' | 'stock' | 'looking' | 'back' | 'other';
 export type Item = 'ring' | 'necklace' | 'earrings' | 'bangles' | 'chain' | 'mangalsutra' | 'pendant' | 'other';
 /** A product of the company's own list, as it is shown in an inquiry or an order. */
-export interface Shown { id: string; name: string; category: string; purity: string }
+export interface Shown { id: string; name: string; category: string; purity: string; photo?: string | null }
 export interface Visit {
   id: string; branch: string; who: Person; helper: Person | null; startedAt: string; closedAt: string | null; result: Result; reason: Reason | null; reasonNote: string | null; tagNo: string | null; billNo: string | null; amount: number | null;
-  /** Only inquiries from before the product list have items. */ items: Item[]; products: Shown[]; customer: Chosen | null; name: string | null; mobile: string | null; call: { id: string; on: string; outcome: 'bought' | 'not_interested' | null } | null; canEdit: boolean; canRemove: boolean;
+  /** Only inquiries from before the product list have items. */ items: Item[]; products: Shown[]; customer: Chosen | null; name: string | null; mobile: string | null; call: { id: string; on: string; /** came: bought in the showroom before anybody called. */ outcome: 'bought' | 'not_interested' | 'came' | null } | null; canEdit: boolean; canRemove: boolean;
 }
 export interface Call { id: string; on: string; visit: string; visitedAt: string; name: string | null; mobile: string | null; note: string | null; who: Person; items: Item[]; products: Shown[]; canDo: boolean }
 export type Priority = 'normal' | 'high' | 'urgent';
@@ -47,7 +47,7 @@ export interface Voice { id: string; who: string | null; at: string; seconds: nu
 export type Work = 'polish' | 'resize' | 'tighten' | 'join' | 'clean' | 'other';
 export type RepairStage = 'give' | 'karigar' | 'deliver' | 'delivered' | 'cancelled';
 export interface Repair {
-  id: string; number: string; /** The number of the whole repair, which can have several products. */ repairNo: string; line: number; /** Empty in repairs from before the product list. */ product: string | null; purityNote: string | null; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; promisedOn: string; stage: RepairStage; who: Person;
+  id: string; number: string; /** The number of the whole repair, which can have several products. */ repairNo: string; line: number; /** Empty in repairs from before the product list. */ product: string | null; purityNote: string | null; branch: string; customer: Chosen; name: string; mobile: string; item: Item; itemNote: string | null; work: Work[]; workNote: string | null; weight: number; weightGiven: number | null; weightBack: number | null; /** What it will cost, said when the item is received. */ estimate: number | null; promisedOn: string; stage: RepairStage; who: Person;
   karigar: { id: string; name: string; mobile: string | null } | null; karigarDue: string | null; amount: number | null; reason: string | null; createdAt: string; closedAt: string | null; late: boolean;
   can: Record<'give' | 'back' | 'deliver' | 'edit' | 'cancel' | 'move', boolean>;
 }

@@ -18,6 +18,11 @@ export function day(d: string) {
   const now = today(); if (d === now) return 'Today'; if (d === addDays(now, 1)) return 'Tomorrow'; if (d === addDays(now, -1)) return 'Yesterday';
   return (d.slice(0, 4) === now.slice(0, 4) ? short : full).format(noon(d));
 }
+const lower = (s: string) => s.replace(/^To|^Ye/, w => w.toLowerCase());
+/** The same day in the middle of a sentence: today, tomorrow, or 26 Dec. */
+export const small = (d: string) => lower(day(d));
+/** today, 5:30 pm or 26 Dec, 5:30 pm */
+export const smallWhen = (at: string) => lower(when(at));
 export const when = (at: string) => `${day(dayOf(at))}, ${time(at)}`;
 const months = make({ month: 'long', year: 'numeric' });
 /** December 2026, from 2026-12 */
