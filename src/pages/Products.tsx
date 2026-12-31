@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { api, type Me } from '../api.ts';
-import { ProductDialog, useProducts, type Listed, type Product, type Products as All } from '../product.tsx';
+import { Face, ProductDialog, useProducts, type Listed, type Product, type Products as All } from '../product.tsx';
 import { Btn, Confirm, ErrorNote, Field, Icon, Pick, Waiting, onSubmit, useSave, useToast } from '../ui.tsx';
-import { Drawer, Status, Switch, WorkBtn, post, viewOnly } from '../work.tsx';
+import { Cancel, Drawer, Status, Switch, WorkBtn, post, viewOnly } from '../work.tsx';
 import { t } from '../words.ts';
 import type { Place } from './Entry.tsx';
 
@@ -26,7 +26,7 @@ function List({ me, place, data, reload }: Common) {
         <Pick label={t('category')} value={category} onChange={setCategory} options={pick(data.categories)} /><Pick label={t('purity')} value={purity} onChange={setPurity} options={pick(data.purities)} /></div>}
       {!rows.length ? <div className="none-yet"><i className="tile"><Icon name="products" /></i><h3>{t(all ? 'noSuchProduct' : 'noProducts')}</h3>{!all && <p>{t(add ? 'noProductsHelp' : 'askForProducts')}</p>}</div>
         : <table className="list"><thead><tr><th scope="col">{t('product')}</th><th scope="col">{t('category')}</th><th scope="col">{t('purity')}</th><th scope="col">{t('status')}</th></tr></thead><tbody>
-          {rows.slice(0, most).map(p => <tr key={p.id} className={p.active ? undefined : 'off'}><th scope="row" className="c-name">{may || data.can.delete && !off ? <button type="button" className="open-row" onClick={() => setOpen(p)}>{p.name}</button> : p.name}</th><td className="c-kind">{p.category}</td><td className="c-pure">{p.purity}</td><td className="c-state"><State on={p.active} /></td></tr>)}</tbody></table>}
+          {rows.slice(0, most).map(p => <tr key={p.id} className={p.active ? undefined : 'off'}><th scope="row" className="c-name"><span className="pictured"><Face p={p} />{may || data.can.delete && !off ? <button type="button" className="open-row" onClick={() => setOpen(p)}>{p.name}</button> : p.name}</span></th><td className="c-kind">{p.category}</td><td className="c-pure">{p.purity}</td><td className="c-state"><State on={p.active} /></td></tr>)}</tbody></table>}
       {rows.length > most && <div className="morerow"><span className="help">{t('showing', { n: most, all: rows.length })}</span><Btn onClick={() => setMost(most + 50)}>{t('showMore')}</Btn></div>}</section>
     {open && <ProductDialog data={data} company={place.company} start={open === 'new' ? undefined : open} onClose={() => setOpen(undefined)} onSaved={reload} />}</>;
 }
@@ -47,6 +47,6 @@ function NameDialog({ kind, company, start, onClose, onSaved }: { kind: 'purity'
   return <Drawer title={start ? start.name : t(kind === 'purity' ? 'addPurity' : 'addCategory')} dirty={changed && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(send)}>
     <Field label={t(kind)} placeholder={t(kind === 'purity' ? 'purityHint' : 'categoryHint')} value={name} onChange={e => { setName(e.target.value); setError(undefined); }} error={tried && !name.trim() ? t('required') : undefined} maxLength={40} autoComplete="off" data-first />
     {start && <Switch label={t('listOn')} help={t('listOnHelp')} checked={active} onChange={setActive} />}{start && start.products > 0 && <p className="help">{t('usedListHelp')}</p>}
-    <footer>{start && !start.products && <Btn type="button" kind="danger" className="left" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>{t('deleteWord')}</Btn>}<ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={busy} disabled={!!start && !changed}>{t(start ? 'saveChanges' : 'add')}</Btn></footer></form>
+    <footer>{start && !start.products && <Btn type="button" kind="danger" className="left" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>{t('deleteWord')}</Btn>}<ErrorNote code={error} /><Cancel disabled={busy} onClick={onClose} /><Btn kind="main" busy={busy} disabled={!!start && !changed}>{t(start ? 'saveChanges' : 'add')}</Btn></footer></form>
     {removing && <Confirm icon="trash" title={t('deleteAsk', { name: start!.name })} text={t('deleteHelp')} yes={t('deleteWord')} busy={busy} onYes={remove} onClose={() => setRemoving(false)} />}</Drawer>;
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, type Maker, type Me } from '../api.ts';
 import { okMobile } from '../karigar.tsx';
 import { Btn, Confirm, ErrorNote, Field, Icon, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
-import { Drawer, Status, Switch, WorkBtn, branchesOf, post, useLive } from '../work.tsx';
+import { Cancel, Drawer, Status, Switch, WorkBtn, branchesOf, post, useLive } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 import '../product.css';
@@ -31,6 +31,6 @@ function KarigarDialog({ company, start, onClose, onSaved }: { company: string; 
     <Field label={t('karigarName')} value={f.name} onChange={e => set({ name: e.target.value })} error={tried && !f.name.trim() ? t('required') : undefined} maxLength={80} autoComplete="off" data-first />
     <Field label={t('mobileOptional')} value={f.mobile} onChange={e => set({ mobile: e.target.value.replace(/\D/g, '') })} error={tried && !okMobile(f.mobile) ? t('mobile10') : undefined} type="tel" inputMode="numeric" maxLength={10} autoComplete="off" />
     {start && <Switch label={t('karigarOn')} help={t('karigarOnHelp')} checked={f.active} onChange={active => set({ active })} />}{start?.used && <p className="help">{t('usedKarigarHelp')}</p>}
-    <footer>{start && !start.used && <Btn type="button" kind="danger" className="left" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>{t('deleteWord')}</Btn>}<ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={busy} disabled={!!start && !changed}>{t(start ? 'saveChanges' : 'addKarigar' as Key)}</Btn></footer></form>
+    <footer>{start && !start.used && <Btn type="button" kind="danger" className="left" icon="trash" disabled={busy} onClick={() => setRemoving(true)}>{t('deleteWord')}</Btn>}<ErrorNote code={error} /><Cancel disabled={busy} onClick={onClose} /><Btn kind="main" busy={busy} disabled={!!start && !changed}>{t(start ? 'saveChanges' : 'addKarigar' as Key)}</Btn></footer></form>
     {removing && <Confirm icon="trash" title={t('deleteAsk', { name: start!.name })} text={t('deleteHelp')} yes={t('deleteWord')} busy={busy} onYes={remove} onClose={() => setRemoving(false)} />}</Drawer>;
 }

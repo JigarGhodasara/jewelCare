@@ -18,3 +18,9 @@
 .sheet > form.stepform { flex: 1 0 auto; gap: 16px; padding-top: 16px; border-top: 8px solid var(--tint-2); } .stepform h3 { font-size: 16px; } .stepform .link { justify-self: start; min-height: 32px; } .buttons.three > div { grid-template-columns: repeat(3, 1fr); } .fixed { min-height: 40px; display: flex; align-items: center; font-weight: 600; } .sheet footer .grow { flex: 1; align-self: center; } .sheet > footer:empty { display: none; }
 .newkarigar { display: grid; gap: 12px; padding: 12px; border-radius: 10px; background: var(--tint-2); }
 @media (max-width: 640px) { .stepform .journey { margin-inline: -16px; padding-inline: 16px; } }
+/* The next step, in the row */
+.rlist .act { position: relative; z-index: 1; } .rlist .act .btn { min-height: 34px; padding: 4px 14px; color: var(--main); }
+@container repairs (max-width: 760px) { .repairs .list.rlist td.act { grid-area: 4 / 1 / auto / -1; margin-top: 6px; } .repairs .list.rlist td.act .btn { width: 100%; min-height: 42px; } }
+/* With the button there are eight columns. Their widths fit the longest usual text. */
+@container repairs (min-width: 761px) { .repairs .list.rlist:has(th:nth-child(8)):not(.tlist) { & th:nth-child(1) { width: 17%; } & th:nth-child(2) { width: 14%; } & th:nth-child(3) { width: 15%; } & th:nth-child(4) { width: 12%; } & th:nth-child(5) { width: 9%; } & th:nth-child(6) { width: 11%; } & th:nth-child(7) { width: 11%; } & th:nth-child(8) { width: 11%; } } .rlist .wt small { display: block; color: var(--muted); font-size: 13px; line-height: 1.3; } .repairs .rlist:has(th:nth-child(8)) :is(th, td) { padding-inline: 6px; } .rlist .act .btn { padding-inline: 12px; } }
+@container repairs (min-width: 761px) and (max-width: 900px) { .rlist:has(th:nth-child(8)):not(.tlist) :is(th:nth-child(5), td.wt) { display: none; } }

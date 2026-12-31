@@ -4,7 +4,7 @@ import { DateBox } from '../calendar.tsx';
 import { addDays, today } from '../time.ts';
 import { Icon, Waiting, useLoad } from '../ui.tsx';
 import { useLive, where } from '../work.tsx';
-import { t } from '../words.ts';
+import { num, t } from '../words.ts';
 import { Panel, Reasons, Team, hourWord, type Count, type Row } from './Dashboard.tsx';
 import type { Place } from './Entry.tsx';
 import './reports.css';
@@ -48,7 +48,7 @@ export function Reports({ place }: { me: Me; place: Place }) {
         {mode === 'dates' && <div className="range"><div className="input"><DateBox label={t('fromDate')} value={dates.from} max={now} onChange={start} /></div><span>{t('to')}</span><div className="input"><DateBox label={t('toDate')} value={dates.to} max={now} onChange={stop} /></div></div>}
         <a className="btn file" href={'/api/v1/tenant/report-file?' + query} download>{t('exportExcel')}</a></div></div>
     {!r || !c ? <Waiting error={error} retry={reload} /> : <div className="board">
-      <Panel className="chart" title={t('finishedSales', { n: c.finished, sold: c.bought })}>{c.finished ? <Bars r={r} /> : <p className="calm"><i className="tile"><Icon name="reports" /></i>{t('nothingYet')}</p>}</Panel>
+      <Panel className="chart" title={`${num(c.finished, 'oneFinished', 'manyFinished')}, ${num(c.bought, 'oneSale', 'manySales')}`}>{c.finished ? <Bars r={r} /> : <p className="calm"><i className="tile"><Icon name="reports" /></i>{t('nothingYet')}</p>}</Panel>
       <Panel className="why" title={c.not ? t(c.not === 1 ? 'whyOne' : 'whyMany', { n: c.not }) : t('whyNotBuy')}>{r.reasons.length ? <Reasons list={r.reasons} /> : <p className="muted">{t('noLost')}</p>}</Panel>
       <Panel className="wide" title={t(r.own ? 'myPerformance' : 'performance')} side={<span className="muted">{period(r.from, r.to, true)}</span>}>{r.team.length ? <Team list={r.team} customers tasks={r.hasTasks} full /> : <p className="muted">{t('noTeam')}</p>}</Panel></div>}</div>;
 }

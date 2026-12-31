@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Call, Me, Order, OrderStage, Priority, Repair, Task, Visit } from '../api.ts';
 import { DayStrip, greeting, type Tile } from '../day.tsx';
-import { day, dayOf, longDay, time, today, when } from '../time.ts';
+import { day, dayOf, longDay, small, smallWhen, time, today, when } from '../time.ts';
 import { Btn, Icon, Waiting, useLoad, useSave, useToast, type IconName } from '../ui.tsx';
 import { Status, post, useLive, where, type Tone, WorkBtn } from '../work.tsx';
 import { t, type Key } from '../words.ts';
@@ -20,7 +20,7 @@ const ORDER_ACT = { send: 'sendBtn', receive: 'receiveBtn', deliver: 'deliverBtn
 export interface Line { key: string; rank: number; at: string; icon: IconName; tone: Tone; title: string; info: string; state: string; open: () => void; act?: { word: Key; go: () => void } }
 export const Box = ({ title, count, className = '', id, children }: { title: string; count?: number; className?: string; id?: string; children: ReactNode }) =>
   <section id={id} className={'card flush workbox ' + className}><header><h2>{title}</h2>{!!count && <span className="count">{count}</span>}</header>{children}</section>;
-const PRIORITIES: Priority[] = ['urgent', 'high', 'normal'], sayDay = (d: string) => day(d).replace(/^To|^Ye/, w => w.toLowerCase());
+const PRIORITIES: Priority[] = ['urgent', 'high', 'normal'], sayDay = small;
 
 export function Lines({ list, busy, few = 8 }: { list: Line[]; busy?: string; few?: number }) {
   const [all, setAll] = useState(false);
@@ -48,10 +48,10 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
   const ofCall = (c: Call): Line => { const late = c.on < today(), soon = c.on === today(); return { key: c.id, rank: 2, at: c.on, icon: 'phone', tone: late ? 'late' : soon ? 'due' : 'plain', title: t('callName', { name: c.name ?? c.mobile ?? t('customer') }), state: late ? t('missed') : soon ? t('callToday') : day(c.on), open: () => setCall(c),
     info: [!mine && c.who.name, late && t('dueAt', { time: sayDay(c.on) }), c.name && c.mobile, itemWords(c), c.note].filter(Boolean).join(', '), act: c.canDo ? { word: 'callBtn', go: () => setCall(c) } : undefined }; };
   const ofDone = (x: Task, to: 'waiting' | 'check'): Line => ({ key: x.id, rank: 0, at: x.submittedAt!, icon: 'tasks', tone: 'check', title: x.title, state: t('submitted'), open: () => setTask(x.id),
-    info: to === 'waiting' && mine ? t('youFinished', { time: when(x.submittedAt!).toLowerCase() }) : t('finishedAt', { name: x.who.name, time: when(x.submittedAt!).toLowerCase() }), act: to === 'check' ? { word: 'checkIt', go: () => setTask(x.id) } : undefined });
+    info: to === 'waiting' && mine ? t('youFinished', { time: smallWhen(x.submittedAt!) }) : t('finishedAt', { name: x.who.name, time: smallWhen(x.submittedAt!) }), act: to === 'check' ? { word: 'checkIt', go: () => setTask(x.id) } : undefined });
   const ofStuck = (x: Task, give: boolean): Line => ({ key: x.id, rank: 0, at: x.dueAt, icon: 'tasks', tone: 'late', title: x.title, state: t('not_done'), open: () => setTask(x.id),
     info: mine && x.who.id === me.user.id ? t('youSaid', { reason: x.reason ?? '' }) : t('saidNot', { name: x.who.name, reason: x.reason ?? '' }), act: give ? { word: 'assignAgain', go: () => setGiving(x.id) } : undefined });
-  const ofOther = (x: Task): Line => ({ ...ofTask(x), act: undefined, info: t('dueWas', { name: x.who.name, time: when(x.dueAt).toLowerCase() }) });
+  const ofOther = (x: Task): Line => ({ ...ofTask(x), act: undefined, info: t('dueWas', { name: x.who.name, time: smallWhen(x.dueAt) }) });
 
   // A repair at the karigar waits for its return date, and a ready one for its delivery date. The same for orders.
   const repairDay = (r: Repair) => r.late ? today() : r.stage === 'karigar' ? r.karigarDue ?? r.promisedOn : r.stage === 'deliver' ? r.promisedOn : today();
@@ -78,9 +78,11 @@ export function MyWork({ me, place }: { me: Me; place: Place }) {
   const n = (today_?.length ?? 0) + dueTasks.length, waiting = d ? [...d.waiting.map(x => x.status === 'not_done' ? ofStuck(x, false) : ofDone(x, 'waiting'))] : [];
   const lateOf = (k: string) => other.find(g => g.key === k)!.list.filter(l => l.tone === 'late').length, count = (k: string) => other.find(g => g.key === k)!.list.length, show = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const note = (late: number, word: Key, more?: string | false) => late ? { note: t(word, { n: late }), late: true } : { note: more || undefined }, collect = (n: number) => n > 0 && t('nDeliverToday', { n }), lateTasks = dueTasks.filter(x => x.dueAt < now).length;
+  // One repair or order can have several products. It is counted once, the same as on its own page.
+  const jobs = (numbers: string[]) => new Set(numbers).size, items = (numbers: string[]) => numbers.length > jobs(numbers) && t('nItems', { n: numbers.length });
   const tiles: Tile[] = !d ? [] : [d.hasTasks && { key: 'tasks', icon: 'tasks' as const, label: t('tasksToday'), n: dueTasks.length, ...note(lateTasks, 'overdueN', d.day.tasks > 0 && t('finishedN', { n: d.day.tasks })), go: show('work-tasks') },
     d.hasCustomers && { key: 'calls', icon: 'phone' as const, label: t('callsToMake'), n: count('calls'), ...note(lateOf('calls'), 'missedN'), go: show(count('calls') ? 'work-calls' : 'work-other') }, d.hasCustomers && { key: 'visits', icon: 'inquiries' as const, label: t('openInquiries'), n: count('visits'), note: count('visits') ? t('toFinish') : undefined, go: show(count('visits') ? 'work-visits' : 'work-other') },
-    d.hasRepairs && { key: 'repairs', icon: 'repairs' as const, label: t('repairs'), n: count('repairs'), ...note(lateOf('repairs'), 'nLate', collect(nowRepairs.filter(r => r.promisedOn === today()).length)), go: show(count('repairs') ? 'work-repairs' : 'work-other') }, d.hasOrders && { key: 'orders', icon: 'orders' as const, label: t('orders'), n: count('orders'), ...note(lateOf('orders'), 'nLate', collect(nowOrders.filter(o => o.deliverOn === today()).length)), go: show(count('orders') ? 'work-orders' : 'work-other') }].filter(x => !!x);
+    d.hasRepairs && { key: 'repairs', icon: 'repairs' as const, label: t('repairs'), n: jobs(nowRepairs.map(r => r.repairNo)), ...note(lateOf('repairs'), 'nLate', collect(nowRepairs.filter(r => r.promisedOn === today()).length) || items(nowRepairs.map(r => r.repairNo))), go: show(count('repairs') ? 'work-repairs' : 'work-other') }, d.hasOrders && { key: 'orders', icon: 'orders' as const, label: t('orders'), n: jobs(nowOrders.map(o => o.orderNo)), ...note(lateOf('orders'), 'nLate', collect(nowOrders.filter(o => o.deliverOn === today()).length) || items(nowOrders.map(o => o.orderNo))), go: show(count('orders') ? 'work-orders' : 'work-other') }].filter(x => !!x);
   return <div className="mywork"><div className="lead-row"><div>{mine && <h2>{greeting(me.user.name)}</h2>}{!mine && <h2>{!d ? longDay(today()) : !mine ? t(!n ? 'teamNone' : n === 1 ? 'teamOne' : 'teamMany', { n }) : null}</h2>}{d && <p>{longDay(today())}{mine && <>. {!n ? t('allDone') : t(n === 1 ? 'oneNow' : 'manyNow', { n })}</>}{late > 0 && <>. <b className="lateword">{t('lateN', { n: late })}</b></>}</p>}</div>
       <div className="actions">{d?.hasTasks && me.rights.tasks.includes('add') && <WorkBtn me={me} place={place} module="tasks" icon="plus" onClick={() => setAssign(true)}>{t('assignTask')}</WorkBtn>}{d?.hasCustomers && me.rights.customers.includes('add') && <NewInquiry me={me} place={place} onSaved={reload} />}</div></div>
     {!d || !today_ || !next ? <Waiting error={error} retry={reload} /> : <><DayStrip tiles={tiles} /><div className="workgrid"><div>

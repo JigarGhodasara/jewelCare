@@ -4,7 +4,7 @@ import { CustomerDialog, detailsOf, mayAdd, type CustomerRow, type Details } fro
 import { dayOf, fullDay, when } from '../time.ts';
 import { Btn, Icon, Pick, Waiting, useLoad } from '../ui.tsx';
 import { Drawer, More, Status, WorkBtn, branchesOf, usePages, viewOnly } from '../work.tsx';
-import { t, type Key } from '../words.ts';
+import { num, t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 import { InquiryForm, RESULT_TONE, VisitDrawer, itemWords, outcomeOf } from './Inquiries.tsx';
 import { OrderDrawer, orderStatus } from './Orders.tsx';
@@ -14,6 +14,10 @@ import { RepairDrawer, itemName, repairStatus } from './Repairs.tsx';
 type At = { place: string | null };
 type Full = { [K in keyof Details]: string | null } & { id: string; addedAt: string; canEdit: boolean; visits: (Visit & At)[]; repairs: (Repair & At)[]; orders: (Order & At)[] };
 const AREAS = ['customers', 'repairs', 'orders'] as const, nil = <span className="nil">-</span>;
+
+const WORK = [['inquiries', 'oneInquiry', 'manyInquiries'], ['calls', 'aCall', 'nCalls'], ['repairs', 'aRepair', 'nRepairs'], ['orders', 'anOrder', 'nOrders']] as const;
+/** What is still open with a customer: 1 inquiry, 2 orders. */
+const openWork = (c: CustomerRow) => WORK.flatMap(([k, one, many]) => c.work?.[k] ? [num(c.work[k], one, many)] : []).join(', ') || null;
 
 export function Customers({ me, place }: { me: Me; place: Place }) {
   const [typed, setTyped] = useState(''), [find, setFind] = useState(''), [sort, setSort] = useState<'new' | 'name'>('new'), [open, setOpen] = useState<string>(), [adding, setAdding] = useState(false);
@@ -25,8 +29,8 @@ export function Customers({ me, place }: { me: Me; place: Place }) {
       <div className="tools" role="search"><label className="find"><span className="hidden">{t('searchMaster')}</span><Icon name="search" /><input type="search" maxLength={80} value={typed} onChange={e => setTyped(e.target.value)} placeholder={t('searchMaster')} /></label>
         <Pick label={t('sortWord')} value={sort} onChange={setSort} options={[{ value: 'new', label: t('newestFirst') }, { value: 'name', label: t('byName') }]} /></div>
       {!data.rows.length ? <div className="none-yet"><i className="tile"><Icon name="customers" /></i><h3>{t(find ? 'noSuchCustomer' : 'noCustomersYet')}</h3>{!find && <p>{t('noCustomersHelp')}</p>}</div>
-        : <table className="list"><thead><tr><th scope="col">{t('name')}</th><th scope="col">{t('mobile')}</th><th scope="col">{t('co.city')}</th>{inquiries && <th scope="col">{t('inquiries')}</th>}<th scope="col">{t('lastVisit')}</th></tr></thead><tbody>
-          {data.rows.map(c => <tr key={c.id}><th scope="row" className="c-name"><button type="button" className="open-row" onClick={() => setOpen(c.id)}>{c.name ?? t('noName')}</button></th><td className="c-tel">{c.mobile ?? nil}</td><td className="c-city">{c.city ?? nil}</td>{inquiries && <td className="c-n" data-l={t('inquiries')}>{c.inquiries}</td>}<td className="c-last">{c.lastAt ? fullDay(dayOf(c.lastAt)) : nil}</td></tr>)}</tbody></table>}
+        : <table className="list"><thead><tr><th scope="col">{t('name')}</th><th scope="col">{t('mobile')}</th><th scope="col">{t('co.city')}</th>{inquiries && <th scope="col">{t('inquiries')}</th>}<th scope="col">{t('openWork')}</th><th scope="col">{t('lastVisit')}</th><th scope="col">{t('contactShort')}</th></tr></thead><tbody>
+          {data.rows.map(c => <tr key={c.id}><th scope="row" className="c-name"><button type="button" className="open-row" onClick={() => setOpen(c.id)}>{c.name ?? t('noName')}</button></th><td className="c-tel">{c.mobile ?? nil}</td><td className="c-city">{c.city ?? nil}</td>{inquiries && <td className="c-n" data-l={t('inquiries')}>{c.inquiries}</td>}<td className="c-open">{openWork(c) ?? nil}</td><td className="c-last">{c.lastAt ? fullDay(dayOf(c.lastAt)) : nil}</td><td className="c-act">{c.mobile ? <><a className="btn" href={'tel:+91' + c.mobile} title={t('callBtn')} aria-label={t('callName', { name: c.name ?? c.mobile })}><Icon name="phone" /></a><a className="btn" href={'https://wa.me/91' + c.mobile} target="_blank" rel="noreferrer" title="WhatsApp" aria-label={`WhatsApp ${c.name ?? c.mobile}`}><Icon name="chat" /></a></> : nil}</td></tr>)}</tbody></table>}
       <More shown={data.rows.length} total={data.total} busy={busy} onMore={more} /></section>}
     {adding && <CustomerDialog title="addCustomer" company={place.company} branch={branchesOf(me, place, module ?? 'customers')[0]!.id} onClose={() => setAdding(false)} onUse={c => { setAdding(false); setOpen(c.id); }} onSaved={reload} />}
     {open && <CustomerDrawer key={open} id={open} me={me} place={place} onClose={() => setOpen(undefined)} onChanged={reload} onUse={setOpen} />}</>;

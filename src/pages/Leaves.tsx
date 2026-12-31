@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { api, type Me, type Person } from '../api.ts';
 import { DateField } from '../calendar.tsx';
-import { addDays, day, fullDay, today, when } from '../time.ts';
+import { addDays, day, fullDay, small, today, when } from '../time.ts';
 import { Avatar, Btn, Confirm, ErrorNote, Icon, Pick, Waiting, onSubmit, useLoad, useSave, useToast } from '../ui.tsx';
-import { Area, Buttons, DayPick, Drawer, Status, post, showProblem, useLive, viewOnly, type Tone } from '../work.tsx';
+import { Area, Buttons, Cancel, DayPick, Drawer, Status, post, showProblem, useLive, viewOnly, type Tone } from '../work.tsx';
 import { t, type Key } from '../words.ts';
 import type { Place } from './Entry.tsx';
 import { Box, Lines, type Line } from './MyWork.tsx';
@@ -17,7 +17,7 @@ interface Month { present: number; absent: number; leave: number; off: number }
 interface Page { rules: { off: number | null }; team: boolean; decide: boolean; mine: { month: Month; leaves: Leave[] } | null; leaves: Leave[]; away: { id: string; name: string; branch: string; half: boolean }[] }
 const TONE: Record<State, Tone> = { waiting: 'due', accepted: 'good', rejected: 'late', cancelled: 'plain' };
 const daysWord = (l: { days: number; half: boolean }) => l.half ? t('halfADay') : l.days === 1 ? t('oneDay') : t('nDays', { n: l.days });
-const dates = (l: Leave) => l.from === l.to ? day(l.from) : `${day(l.from)} ${t('to')} ${day(l.to).replace(/^To|^Ye/, w => w.toLowerCase())}`;
+const dates = (l: Leave) => l.from === l.to ? day(l.from) : `${day(l.from)} ${t('to')} ${small(l.to)}`;
 export const usePage = (place: Place) => useLoad<Page>(`/leaves?company=${place.company}`);
 
 /* ---------- The page ---------- */
@@ -52,7 +52,7 @@ function LeaveDialog({ l, own, onClose, onChanged }: { l: Leave; own: boolean; o
       {l.answer && <p className={l.state === 'rejected' ? 'note bad' : 'note'}><b>{t('answerWord')}</b><span className="words">{l.answer}</span></p>}
       {mode === 'reject' && <Area label={t('rejectWhy')} rows={2} maxLength={300} autoFocus value={reason} onChange={e => setReason(e.target.value)} error={tried && !reason.trim() ? t('need_note') : undefined} />}
       {(l.can.answer || l.can.cancel) && <footer>{l.can.cancel && <Btn type="button" kind="danger" className="left" disabled={busy} onClick={() => setMode('cancel')}>{t(own ? 'cancelRequest' : 'cancelLeave')}</Btn>}<ErrorNote code={error} />
-        {l.can.answer && (mode === 'reject' ? <><Btn type="button" disabled={busy} onClick={() => { setMode(''); setReason(''); }}>{t('goBack')}</Btn><Btn kind="danger" busy={busy}>{t('rejectLeave')}</Btn></> : <><Btn type="button" disabled={busy} onClick={() => setMode('reject')}>{t('rejectLeave')}</Btn><Btn kind="main" busy={busy}>{t('acceptLeave')}</Btn></>)}</footer>}</form>
+        {l.can.answer && (mode === 'reject' ? <><Cancel word="goBack" disabled={busy} onClick={() => { setMode(''); setReason(''); }} /><Btn kind="danger" busy={busy}>{t('rejectLeave')}</Btn></> : <><Btn type="button" disabled={busy} onClick={() => setMode('reject')}>{t('rejectLeave')}</Btn><Btn kind="main" busy={busy}>{t('acceptLeave')}</Btn></>)}</footer>}</form>
     {mode === 'cancel' && <Confirm icon="leave" title={t('cancelLeaveAsk')} text={t(l.state === 'waiting' ? 'cancelRequestHelp' : 'cancelLeaveHelp')} yes={t(l.state === 'waiting' ? 'cancelRequest' : 'cancelLeave')} no={t('goBack')} busy={busy} onYes={() => send('cancel', 'leaveCancelled')} onClose={() => setMode('')} />}</Drawer>;
 }
 /** An employee asks for one day, half a day or several days. */
@@ -64,13 +64,13 @@ function AskDialog({ place, onClose, onSaved }: { place: Place; onClose: () => v
     <div className="two"><DateField label={t('fromDay')} min={addDays(today(), -7)} value={f.from} onChange={from => set({ from, to: !f.to || f.to < from || f.to === f.from ? from : f.to })} error={tried && problems.from ? t('chooseDate') : undefined} /><DateField label={t('toDay')} min={f.from || addDays(today(), -7)} value={f.to} onChange={to => set({ to })} error={tried && problems.to ? t('chooseDate') : undefined} /></div>
     {single && <Buttons<'full' | 'half'> look="twoways" label={t('dayLength')} options={[{ value: 'full', label: t('fullDayWord') }, { value: 'half', label: t('halfDay') }]} value={[f.half ? 'half' : 'full']} onChange={([v]) => set({ half: v === 'half' })} />}
     <Area label={t('whyLeave')} rows={2} maxLength={300} value={f.reason} onChange={e => set({ reason: e.target.value })} error={tried && problems.reason ? t('need_note') : undefined} />
-    <footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={busy}>{t('sendRequest')}</Btn></footer></form></Drawer>;
+    <footer><ErrorNote code={error} /><Cancel disabled={busy} onClick={onClose} /><Btn kind="main" busy={busy}>{t('sendRequest')}</Btn></footer></form></Drawer>;
 }
 function RulesDialog({ company, name, rules, onClose, onSaved }: { company: string; name: string; rules: Page['rules']; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const say = useToast(), { busy, error, save } = useSave(), [off, setOff] = useState(String(rules.off ?? '')), changed = off !== String(rules.off ?? '');
   return <Drawer title={t('weeklyOff')} sub={t('rulesFor', { name })} dirty={changed && !busy} onClose={onClose}><form noValidate onSubmit={onSubmit(() => { void save(async () => { await api('PUT', '/leave-rules', { company, off: off === '' ? null : Number(off) }); await onSaved(); say('saved'); onClose(); }); })}>
     <div className="field"><b>{t('weeklyOff')}</b><Pick bare label={t('weeklyOff')} value={off} onChange={setOff} options={[{ value: '', label: t('noWeeklyOff') }, ...([0, 1, 2, 3, 4, 5, 6] as const).map(n => ({ value: String(n), label: t(`week.${n}`) }))]} /></div>
-    <footer><ErrorNote code={error} /><Btn type="button" disabled={busy} onClick={onClose}>{t('cancel')}</Btn><Btn kind="main" busy={busy} disabled={!changed}>{t('saveChanges')}</Btn></footer></form></Drawer>;
+    <footer><ErrorNote code={error} /><Cancel disabled={busy} onClick={onClose} /><Btn kind="main" busy={busy} disabled={!changed}>{t('saveChanges')}</Btn></footer></form></Drawer>;
 }
 
 /* ---------- Attendance of one day ---------- */
