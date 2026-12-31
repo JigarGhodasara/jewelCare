@@ -3,7 +3,7 @@ import { api } from '../api.ts';
 import { t } from '../words.ts';
 import { fullDay } from '../time.ts';
 import { Btn, ErrorNote, Field, Icon, onSubmit, useSave, useToast } from '../ui.tsx';
-import { Area, Drawer, Status } from '../work.tsx';
+import { Area, Cancel, Drawer, Status } from '../work.tsx';
 import { Logo, Renew, count, stateOf, type AdminBranch, type ShopRow } from './parts.tsx';
 
 /* Branches that have ended or end within 30 days, with everything needed to call and renew. Used by Jewellers and Renewals. */
@@ -50,5 +50,5 @@ export function Details({ shop: s, onClose, onDone }: { shop: Pick<ShopRow, 'id'
   const submit = () => { if (!f.name.trim() || f.mobile && f.mobile.length !== 10) return setError('check_form'); void save(async () => { await api('PUT', '/shops/' + s.id, f); say('saved'); await onDone(); onClose(); }); };
   return <Drawer title="Shop details" sub={`Shop ID ${s.shopId}`} dirty={changed} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}><Field label="Jeweller name" value={f.name} maxLength={120} onChange={e => setF({ ...f, name: e.target.value })} error={f.name.trim() ? undefined : 'Fill this in.'} /><Field label="Contact person" value={f.contact} maxLength={80} onChange={e => setF({ ...f, contact: e.target.value })} />
     <Field label="Mobile number" inputMode="numeric" value={f.mobile} maxLength={10} onChange={e => setF({ ...f, mobile: e.target.value.replace(/\D/g, '') })} error={f.mobile && f.mobile.length !== 10 && error ? 'Enter 10 numbers.' : undefined} /><Area label="Address" value={f.address} maxLength={300} onChange={e => setF({ ...f, address: e.target.value })} />
-    <ErrorNote code={error} /><footer><Btn type="button" onClick={onClose}>Cancel</Btn><Btn kind="main" busy={busy} disabled={!changed}>Save changes</Btn></footer></form></Drawer>;
+    <ErrorNote code={error} /><footer><Cancel onClick={onClose} /><Btn kind="main" busy={busy} disabled={!changed}>Save changes</Btn></footer></form></Drawer>;
 }

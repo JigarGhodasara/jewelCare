@@ -3,7 +3,7 @@ import { ApiError, BASE, api } from '../api.ts';
 import { DateField } from '../calendar.tsx';
 import { addDays, fullDay, today } from '../time.ts';
 import { Avatar, Btn, Field, Icon, onSubmit, useSave, useToast, ErrorNote } from '../ui.tsx';
-import { Area, Buttons, Drawer, Status, Switch, smaller, type Tone } from '../work.tsx';
+import { Area, Buttons, Cancel, Drawer, Status, Switch, smaller, type Tone } from '../work.tsx';
 import type { Key } from '../words.ts';
 
 /* Parts shared by the Super Admin pages. */
@@ -54,16 +54,16 @@ export function ChoiceFields({ modules, limit, logins, onModules, onLimit, onLog
 }
 
 export function Renew({ branch: b, shop, onClose, onDone }: { branch: AdminBranch; shop: string; onClose: () => void; onDone: () => Promise<unknown> }) {
-  const say = useToast(), { busy, error, save, setError } = useSave(), [p, setP] = useState(() => newPeriod(b.endsOn && b.daysLeft! >= 0 ? addDays(b.endsOn, 1) : today()));
+  const say = useToast(), { busy, error, save, setError } = useSave(), [start] = useState(() => newPeriod(b.endsOn && b.daysLeft! >= 0 ? addDays(b.endsOn, 1) : today())), [p, setP] = useState(start);
   const [amount, setAmount] = useState(''), [paidBy, setPaidBy] = useState<'cash' | 'upi' | 'bank' | ''>(''), [note, setNote] = useState(''), [tried, setTried] = useState(false);
   const submit = () => { setTried(true); if (badPeriod(p)) return setError('bad_dates'); if (!amount || !paidBy) return setError('check_form'); void save(async () => { await api('POST', `/shops/${b.tenant}/branches/${b.id}/renew`, { ...p, amount: +amount, paidBy, note }); say('renewed'); await onDone(); onClose(); }); };
-  return <Drawer title={`Renew ${b.name}`} sub={<>{shop}<BranchStatus b={b} /></>} dirty={!!(amount || paidBy || note)} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
+  return <Drawer title={`Renew ${b.name}`} sub={<>{shop}<BranchStatus b={b} /></>} dirty={!!(amount || paidBy || note) || p.startsOn !== start.startsOn || p.endsOn !== start.endsOn} onClose={onClose}><form noValidate onSubmit={onSubmit(submit)}>
     {b.cleared && <p className="note warn">The data of this branch was deleted. After renewing, it starts empty; its employees are still there.</p>}
     <PeriodFields value={p} onChange={setP} />
     <Field label="Amount received (₹)" inputMode="decimal" value={amount} maxLength={12} onChange={e => { if (/^\d*\.?\d{0,2}$/.test(e.target.value)) setAmount(e.target.value); }} error={tried && !amount ? 'Enter the amount. Use 0 if nothing was paid.' : undefined} />
     <Buttons label="Paid by" value={paidBy ? [paidBy] : []} onChange={([v]) => setPaidBy(v!)} options={[{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'bank', label: 'Bank' }]} error={tried && !paidBy ? 'Choose one.' : undefined} />
     <Area label="Note (optional)" value={note} onChange={e => setNote(e.target.value)} maxLength={300} rows={2} />
-    <ErrorNote code={error} /><footer><Btn type="button" onClick={onClose}>Cancel</Btn><Btn kind="main" busy={busy}>Save renewal</Btn></footer></form></Drawer>;
+    <ErrorNote code={error} /><footer><Cancel onClick={onClose} /><Btn kind="main" busy={busy}>Save renewal</Btn></footer></form></Drawer>;
 }
 
 /** A first password. It is shown once, because only a scrambled copy is kept. */
